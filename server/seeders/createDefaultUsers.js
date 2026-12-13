@@ -7,22 +7,23 @@ const createDefaultUsers = async () => {
     const adminCount = await User.count({ where: { role: 'admin' } });
 
     if (adminCount === 0) {
-      console.log('🔄 No admin user found. Creating default admin...');
+      // In production the first admin password MUST come from the environment.
+      const initialPassword = process.env.INITIAL_ADMIN_PASSWORD
+        || (process.env.NODE_ENV === 'production' ? null : 'admin123');
+      if (!initialPassword) {
+        console.warn('⚠️ No admin user exists. Set INITIAL_ADMIN_PASSWORD and restart to create one.');
+        return;
+      }
+      console.log('🔄 No admin user found. Creating initial admin...');
 
-      // Create default admin user
       await User.create({
         username: 'admin',
-        password: await bcrypt.hash('admin123', 10),
+        password: await bcrypt.hash(initialPassword, 10),
         role: 'admin',
         isActive: true
       });
 
-      console.log('✅ Default admin user created successfully');
-      console.log('═══════════════════════════════════════════');
-      console.log('   Username: admin');
-      console.log('   Password: admin123');
-      console.log('═══════════════════════════════════════════');
-      console.log('⚠️  IMPORTANT: Change this password after first login!');
+      console.log('✅ Initial admin user created (username: admin). Change the password after first login!');
     } else {
       console.log('👥 Admin user already exists');
     }

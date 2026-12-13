@@ -1,6 +1,13 @@
 // Jest setup file for database tests
 const { sequelize } = require('../config/database');
 
+// SAFETY: this file writes to the database (it resets the 'admin' password), and
+// some tests create and delete rows. Only ever run against a test database.
+const dbName = sequelize.config.database;
+if (!/test/i.test(dbName)) {
+  throw new Error(`Refusing to run tests on database "${dbName}". Use a test database, e.g. DB_NAME=mother_india_reviewtest`);
+}
+
 // Increase timeout for property-based tests
 jest.setTimeout(60000);
 

@@ -238,23 +238,23 @@ class FinancialCalculationService {
         throw new Error('Financial calculation not found');
       }
 
-      if (updates.suteRate || updates.baseRate || updates.brokerageRate ||
-        updates.egbRate || updates.lfinRate || updates.hamaliRate) {
+      const rateKeys = ['suteRate', 'suteType', 'baseRate', 'baseRateValue', 'baseRateType', 'baseRateUnit', 'customDivisor', 'brokerageRate', 'brokerageUnit', 'egbRate', 'lfinRate', 'lfinUnit', 'hamaliRate', 'hamaliUnit'];
+      if (rateKeys.some(k => updates[k] !== undefined)) {
 
         const inventory = await InventoryDataRepository.findById(current.inventoryDataId);
 
         const calculationContext = {
           actualNetWeight: inventory.netWeight,
           bags: inventory.bags,
-          suteType: updates.suteType || current.suteType,
-          suteRate: updates.suteRate || current.suteRate,
-          baseRateType: updates.baseRateType || current.baseRateType,
-          baseRateUnit: updates.baseRateUnit || current.baseRateUnit,
-          baseRateValue: updates.baseRateValue || updates.baseRate || current.baseRateValue || current.baseRate,
-          customDivisor: updates.customDivisor || current.customDivisor,
-          brokerageUnit: updates.brokerageUnit || current.brokerageUnit,
-          brokerageRate: updates.brokerageRate || current.brokerageRate,
-          egbRate: updates.egbRate || current.egbRate,
+          suteType: updates.suteType ?? current.suteType,
+          suteRate: updates.suteRate !== undefined ? updates.suteRate : current.suteRate,
+          baseRateType: updates.baseRateType ?? current.baseRateType,
+          baseRateUnit: updates.baseRateUnit ?? current.baseRateUnit,
+          baseRateValue: updates.baseRateValue !== undefined ? updates.baseRateValue : (updates.baseRate !== undefined ? updates.baseRate : (current.baseRateValue ?? current.baseRate)),
+          customDivisor: updates.customDivisor !== undefined ? updates.customDivisor : current.customDivisor,
+          brokerageUnit: updates.brokerageUnit ?? current.brokerageUnit,
+          brokerageRate: updates.brokerageRate !== undefined ? updates.brokerageRate : current.brokerageRate,
+          egbRate: updates.egbRate !== undefined ? updates.egbRate : current.egbRate,
           lfinUnit: updates.lfinUnit || current.lfinUnit || 'PER_BAG',
           lfinRate: updates.lfinRate != null ? updates.lfinRate : current.lfinRate,
           hamaliUnit: updates.hamaliUnit || current.hamaliUnit || 'PER_BAG',

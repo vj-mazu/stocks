@@ -54,6 +54,9 @@ class InventoryDataService {
 
       // Check current status and count of existing inventories
       const entry = await SampleEntry.findByPk(inventoryData.sampleEntryId);
+      if (!entry) {
+        throw new Error('Sample entry not found');
+      }
       const currentStatus = entry.workflowStatus;
       console.log('Current status before saving:', currentStatus);
 
@@ -66,11 +69,10 @@ class InventoryDataService {
         attributes: ['id']
       });
 
-      let existingInventoryCount = 0;
-      for (const insp of allInspections) {
-        const inv = await InventoryDataRepository.findByPhysicalInspectionId(insp.id);
-        if (inv) existingInventoryCount++;
-      }
+      const InventoryData = require('../models/InventoryData');
+      const existingInventoryCount = allInspections.length > 0
+        ? await InventoryData.count({ where: { physicalInspectionId: allInspections.map(i => i.id) } })
+        : 0;
 
       console.log('Existing inventories count:', existingInventoryCount);
       console.log('Is this a new lorry?', !existingForThisLorry);

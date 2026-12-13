@@ -381,8 +381,8 @@ const Hamali: React.FC = () => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<'paddy' | 'rice'>('paddy');
   const [hamaliDate, setHamaliDate] = useState<string>(() => {
-    // FIXED: Default to test date with rice hamali data (2025-12-20)
-    return '2025-12-20';
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   });
   const [hamaliRecords, setHamaliRecords] = useState<Arrival[]>([]);
   const [loading, setLoading] = useState(false);
@@ -504,8 +504,6 @@ const Hamali: React.FC = () => {
       setOtherHamaliEntries(result.otherEntries || {});
       setHamaliLoaded(true);
 
-      const loadTime = Date.now() - startTime;
-      toast.success(`⚡ Loaded hamali entries in ${loadTime}ms`);
     } catch (error) {
       console.error('Error fetching hamali entries:', error);
       toast.error('Failed to load hamali entries');

@@ -795,24 +795,13 @@ class SampleEntryRepository {
         };
       }
 
-      if (page === 1) {
-        const { count, rows } = await SampleEntry.findAndCountAll(queryOptions);
-        return {
-          entries: rows.map((entry) => entry.toJSON()),
-          total: count,
-          page,
-          pageSize,
-          totalPages: Math.ceil(count / pageSize)
-        };
-      }
-
-      const rows = await SampleEntry.findAll(queryOptions);
+      const { count, rows } = await SampleEntry.findAndCountAll(queryOptions);
       return {
         entries: rows.map((entry) => entry.toJSON()),
-        total: null,
+        total: count,
         page,
         pageSize,
-        totalPages: null
+        totalPages: Math.max(1, Math.ceil(count / pageSize))
       };
     }
 
@@ -826,7 +815,7 @@ class SampleEntryRepository {
       },
       page,
       pageSize,
-      countOnPageOneOnly: true
+      countOnPageOneOnly: false
     });
 
     return {
@@ -957,7 +946,7 @@ class SampleEntryRepository {
       },
       page,
       pageSize,
-      countOnPageOneOnly: true
+      countOnPageOneOnly: false
     });
 
     return {

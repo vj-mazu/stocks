@@ -196,130 +196,25 @@ const getCuttingFromInspection = async (inspection) => {
 
 
 
-const generateSlNo = async () => {
-
-
-
-  try {
-
-
-
-    const lastArrival = await Arrival.findOne({
-
-
-
-      order: [['createdAt', 'DESC']],
-
-
-
-      attributes: ['slNo']
-
-
-
-    });
-
-
-
-
-
-
-
-    if (!lastArrival || !lastArrival.slNo) {
-
-
-
-      return 'A01';
-
-
-
-    }
-
-
-
-
-
-
-
-    const lastNumber = parseInt(lastArrival.slNo.substring(1));
-
-
-
-    const nextNumber = lastNumber + 1;
-
-
-
-    return `A${nextNumber.toString().padStart(2, '0')}`;
-
-
-
-  } catch (error) {
-
-
-
-    console.error('Error generating SL No:', error);
-
-
-
-    // Return default if there's an error
-
-
-
-    return 'A01';
-
-
-
-  }
-
-
-
-};
-
-
-
-
-
-
+// SL No comes from a DB sequence (see utils/arrivalSlNo.js): never repeats,
+// safe when two users save at the same time.
+const { nextArrivalSlNo, previewArrivalSlNo } = require('../utils/arrivalSlNo');
+const { atomic, lockRow, savepoint } = require('../utils/transactional');
+const generateSlNo = () => nextArrivalSlNo();
 
 // Get next SL No
 
 
 
 router.get('/next-sl-no', auth, async (req, res) => {
-
-
-
   try {
-
-
-
-    const slNo = await generateSlNo();
-
-
-
+    // Preview only: does not reserve the number.
+    const slNo = await previewArrivalSlNo();
     res.json({ slNo });
-
-
-
   } catch (error) {
-
-
-
     console.error('Get next SL No error:', error);
-
-
-
-    // Always return a default SL No even if there's an error
-
-
-
-    res.json({ slNo: 'A01' });
-
-
-
+    res.status(500).json({ error: 'Could not load the next SL No' });
   }
-
-
-
 });
 
 
@@ -412,7 +307,7 @@ router.get('/stock/variety-locations/:variety', auth, async (req, res) => {
 
 
 
-    res.set('Cache-Control', 'public, max-age=60');
+    res.set('Cache-Control', 'private, no-cache'); // always revalidate, so edits show at once
 
 
 
@@ -468,7 +363,7 @@ router.get('/stock/variety-locations/:variety', auth, async (req, res) => {
 
 
 
-router.post('/', auth, async (req, res) => {
+router.post('/', auth, atomic(async (req, res) => {
 
 
 
@@ -852,7 +747,7 @@ router.post('/', auth, async (req, res) => {
 
 
 
-                attributes: ['id', 'name', 'location'],
+                attributes: ['id', 'name'],
 
 
 
@@ -1696,7 +1591,7 @@ router.post('/', auth, async (req, res) => {
 
 
 
-            attributes: ['id', 'name', 'location'],
+            attributes: ['id', 'name'],
 
 
 
@@ -2172,7 +2067,7 @@ router.post('/', auth, async (req, res) => {
 
 
 
-            attributes: ['id', 'name', 'location'],
+            attributes: ['id', 'name'],
 
 
 
@@ -3253,6 +3148,7 @@ router.post('/', auth, async (req, res) => {
 
 
       try {
+        await savepoint(async () => {
 
 
 
@@ -3512,6 +3408,7 @@ router.post('/', auth, async (req, res) => {
 
 
 
+        });
       } catch (error) {
 
 
@@ -3545,6 +3442,7 @@ router.post('/', auth, async (req, res) => {
 
 
       try {
+        await savepoint(async () => {
 
 
 
@@ -3804,6 +3702,7 @@ router.post('/', auth, async (req, res) => {
 
 
 
+        });
       } catch (error) {
 
 
@@ -3853,6 +3752,7 @@ router.post('/', auth, async (req, res) => {
 
 
       try {
+        await savepoint(async () => {
 
 
 
@@ -3864,6 +3764,7 @@ router.post('/', auth, async (req, res) => {
 
 
 
+        });
       } catch (error) {
 
 
@@ -3920,7 +3821,7 @@ router.post('/', auth, async (req, res) => {
 
 
 
-});
+}));
 
 
 
@@ -5007,7 +4908,8 @@ router.get('/', auth, async (req, res) => {
 
 
 
-router.patch('/:id/approve', auth, authorize('manager', 'admin'), async (req, res) => {
+router.patch('/:id/approve', auth, authorize('manager', 'admin'), atomic(async (req, res) => {
+  await lockRow('arrivals', req.params.id);
 
 
 
@@ -5187,7 +5089,7 @@ router.patch('/:id/approve', auth, authorize('manager', 'admin'), async (req, re
 
 
 
-});
+}));
 
 
 
@@ -5199,7 +5101,8 @@ router.patch('/:id/approve', auth, authorize('manager', 'admin'), async (req, re
 
 
 
-router.patch('/:id/admin-approve', auth, authorize('admin'), async (req, res) => {
+router.patch('/:id/admin-approve', auth, authorize('admin'), atomic(async (req, res) => {
+  await lockRow('arrivals', req.params.id);
 
 
 
@@ -5336,6 +5239,7 @@ router.patch('/:id/admin-approve', auth, authorize('admin'), async (req, res) =>
 
 
     try {
+      await savepoint(async () => {
 
 
 
@@ -5363,6 +5267,7 @@ router.patch('/:id/admin-approve', auth, authorize('admin'), async (req, res) =>
 
 
 
+      });
     } catch (error) {
 
 
@@ -5388,6 +5293,7 @@ router.patch('/:id/admin-approve', auth, authorize('admin'), async (req, res) =>
 
 
     try {
+      await savepoint(async () => {
 
 
 
@@ -5675,6 +5581,7 @@ router.patch('/:id/admin-approve', auth, authorize('admin'), async (req, res) =>
 
 
 
+      });
     } catch (error) {
 
 
@@ -5704,6 +5611,7 @@ router.patch('/:id/admin-approve', auth, authorize('admin'), async (req, res) =>
 
 
     try {
+      await savepoint(async () => {
 
 
 
@@ -5971,6 +5879,7 @@ router.patch('/:id/admin-approve', auth, authorize('admin'), async (req, res) =>
 
 
 
+      });
     } catch (error) {
 
 
@@ -6027,7 +5936,7 @@ router.patch('/:id/admin-approve', auth, authorize('admin'), async (req, res) =>
 
 
 
-});
+}));
 
 
 
@@ -6039,7 +5948,8 @@ router.patch('/:id/admin-approve', auth, authorize('admin'), async (req, res) =>
 
 
 
-router.put('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
+router.put('/:id', auth, authorize('manager', 'admin'), atomic(async (req, res) => {
+  await lockRow('arrivals', req.params.id);
 
 
 
@@ -6443,7 +6353,7 @@ router.put('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
 
 
 
-});
+}));
 
 
 
@@ -6455,7 +6365,8 @@ router.put('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
 
 
 
-router.delete('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
+router.delete('/:id', auth, authorize('manager', 'admin'), atomic(async (req, res) => {
+  await lockRow('arrivals', req.params.id);
 
 
 
@@ -6595,7 +6506,7 @@ router.delete('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
 
 
 
-      deletedBy: req.user.id,
+      deletedBy: req.user.userId,
 
 
 
@@ -6620,6 +6531,7 @@ router.delete('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
 
 
       try {
+        await savepoint(async () => {
 
 
 
@@ -6631,6 +6543,7 @@ router.delete('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
 
 
 
+        });
       } catch (error) {
 
 
@@ -6699,7 +6612,7 @@ router.delete('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
 
 
 
-});
+}));
 
 
 
@@ -6871,63 +6784,9 @@ router.get('/pending-list', auth, authorize('manager', 'admin'), async (req, res
 
 
 
-        { model: Outturn, as: 'outturn', attributes: ['code', 'allottedVariety'] },
+        { model: Outturn, as: 'outturn', attributes: ['code', 'allottedVariety'] }
 
 
-
-        {
-
-
-
-          model: require('../models/SampleEntry'),
-
-
-
-          as: 'sampleEntry',
-
-
-
-          attributes: ['id'],
-
-
-
-          required: false,
-
-
-
-          include: [
-
-
-
-            {
-
-
-
-              model: require('../models/LotAllotment'),
-
-
-
-              as: 'lotAllotment',
-
-
-
-              attributes: ['closedAt'],
-
-
-
-              required: false
-
-
-
-            }
-
-
-
-          ]
-
-
-
-        }
 
 
 
@@ -7047,7 +6906,7 @@ router.get('/pending-list', auth, authorize('manager', 'admin'), async (req, res
 
 
 
-router.post('/bulk-approve', auth, authorize('manager', 'admin'), async (req, res) => {
+router.post('/bulk-approve', auth, authorize('manager', 'admin'), atomic(async (req, res) => {
 
 
 
@@ -7187,7 +7046,7 @@ router.post('/bulk-approve', auth, authorize('manager', 'admin'), async (req, re
 
 
 
-});
+}));
 
 
 
@@ -7199,7 +7058,7 @@ router.post('/bulk-approve', auth, authorize('manager', 'admin'), async (req, re
 
 
 
-router.post('/bulk-reject', auth, authorize('manager', 'admin'), async (req, res) => {
+router.post('/bulk-reject', auth, authorize('manager', 'admin'), atomic(async (req, res) => {
 
 
 
@@ -7256,6 +7115,8 @@ router.post('/bulk-reject', auth, authorize('manager', 'admin'), async (req, res
 
 
       try {
+        // Each arrival gets its own savepoint: one failure does not undo the others.
+        await savepoint(async () => {
 
 
 
@@ -7275,7 +7136,7 @@ router.post('/bulk-reject', auth, authorize('manager', 'admin'), async (req, res
 
 
 
-          continue;
+          return; // next arrival
 
 
 
@@ -7295,7 +7156,7 @@ router.post('/bulk-reject', auth, authorize('manager', 'admin'), async (req, res
 
 
 
-          continue;
+          return; // next arrival
 
 
 
@@ -7328,9 +7189,7 @@ router.post('/bulk-reject', auth, authorize('manager', 'admin'), async (req, res
 
 
         results.rejected.push(id);
-
-
-
+        });
       } catch (error) {
 
 
@@ -7403,7 +7262,7 @@ router.post('/bulk-reject', auth, authorize('manager', 'admin'), async (req, res
 
 
 
-});
+}));
 
 
 
@@ -7901,7 +7760,7 @@ router.get('/transit-approvals/pending', auth, async (req, res) => {
 
 
 
-router.get('/:id', auth, async (req, res) => {
+router.get('/:id', auth, async (req, res, next) => {
 
 
 
@@ -7910,6 +7769,7 @@ router.get('/:id', auth, async (req, res) => {
 
 
     const { id } = req.params;
+    if (!/^\d+$/.test(String(id))) return next();
 
 
 
@@ -8021,7 +7881,7 @@ router.get('/:id', auth, async (req, res) => {
 
 
 
-router.post('/loose', auth, authorize('manager', 'admin'), async (req, res) => {
+router.post('/loose', auth, authorize('manager', 'admin'), atomic(async (req, res) => {
 
 
 
@@ -8105,7 +7965,7 @@ router.post('/loose', auth, authorize('manager', 'admin'), async (req, res) => {
 
 
 
-        { model: Variety, as: 'variety', attributes: ['id', 'name', 'location'] }
+        { model: Variety, as: 'variety', attributes: ['id', 'name'] }
 
 
 
@@ -8329,7 +8189,7 @@ router.post('/loose', auth, authorize('manager', 'admin'), async (req, res) => {
 
 
 
-});
+}));
 
 
 
@@ -8373,7 +8233,8 @@ const { requireInventoryRole } = require('../middleware/roleAuth');
 
 
 
-router.post('/:id/place', auth, requireInventoryRole, async (req, res) => {
+router.post('/:id/place', auth, requireInventoryRole, atomic(async (req, res) => {
+  await lockRow('physical_inspections', req.params.id);
 
   // Mill staff & location staff can VIEW the transit tab but must NOT add godown.
   const placeUserRole = String(req.user.role || '').toLowerCase();
@@ -8850,7 +8711,7 @@ router.post('/:id/place', auth, requireInventoryRole, async (req, res) => {
 
 
 
-});
+}));
 
 
 
@@ -8862,7 +8723,8 @@ router.post('/:id/place', auth, requireInventoryRole, async (req, res) => {
 
 
 
-router.post('/:id/wb', auth, async (req, res) => {
+router.post('/:id/wb', auth, atomic(async (req, res) => {
+  await lockRow('physical_inspections', req.params.id);
 
   // Allow: location_staff, mill_staff, inventory_staff, inventory_head, admin, manager, ceo
   const userRole = String(req.user.role || '').toLowerCase();
@@ -10979,7 +10841,7 @@ router.post('/:id/wb', auth, async (req, res) => {
 
 
 
-});
+}));
 
 
 

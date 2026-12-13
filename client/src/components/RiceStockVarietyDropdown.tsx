@@ -466,7 +466,7 @@ const RiceStockVarietyDropdown: React.FC<RiceStockVarietyDropdownProps> = ({
           No rice varieties available. Please contact administrator.
           <br />
           <small style={{ fontSize: '0.7rem', opacity: 0.8 }}>
-            Debug: Check browser console for API errors. Varieties are loaded from outturns in Location → Production.
+            Varieties come from outturns: Locations → Production.
           </small>
         </ErrorMessage>
       )}

@@ -2,6 +2,7 @@ import React, { ReactNode } from 'react';
 import styled from 'styled-components';
 import Navbar from './Navbar';
 import MobileViewEnhancer from './MobileViewEnhancer';
+import MobileTabBar from './MobileTabBar';
 
 interface LayoutProps {
   children: ReactNode;
@@ -41,6 +42,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       <MainContent>
         {children}
       </MainContent>
+      <MobileTabBar />
     </LayoutContainer>
   );
 };

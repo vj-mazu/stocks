@@ -6,6 +6,9 @@
 const express = require('express');
 const router = express.Router();
 const PerformanceMonitor = require('../utils/PerformanceMonitor');
+const { auth, authorize } = require('../middleware/auth');
+
+router.use(auth, authorize('admin'));
 
 /**
  * GET /api/performance-metrics/summary

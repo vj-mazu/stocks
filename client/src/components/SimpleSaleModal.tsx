@@ -170,6 +170,10 @@ const LineItem = styled.div`
   @media (max-width: 1024px) {
     grid-template-columns: 1fr 1fr;
   }
+
+  @media (max-width: 767px) {
+    grid-template-columns: 1fr;
+  }
 `;
 
 const LineNumber = styled.div`

@@ -21,7 +21,8 @@ const RiceStockLocation = sequelize.define('RiceStockLocation', {
   },
   isActive: {
     type: DataTypes.BOOLEAN,
-    defaultValue: true
+    defaultValue: true,
+    field: 'is_active'
   },
   isDirectLoad: {
     type: DataTypes.BOOLEAN,
@@ -32,6 +33,7 @@ const RiceStockLocation = sequelize.define('RiceStockLocation', {
   createdBy: {
     type: DataTypes.INTEGER,
     allowNull: false,
+    field: 'created_by',
     references: {
       model: 'users',
       key: 'id'
@@ -40,6 +42,7 @@ const RiceStockLocation = sequelize.define('RiceStockLocation', {
 }, {
   tableName: 'rice_stock_locations',
   timestamps: true,
+  underscored: true,
   indexes: [
     { fields: ['code'], name: 'idx_rice_stock_locations_code', unique: true },
     { fields: ['isActive'], name: 'idx_rice_stock_locations_active' }

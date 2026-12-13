@@ -1330,8 +1330,13 @@ class PhysicalInspectionService {
       editedByUserId: userId
     };
 
+    if (cleanStage === 'full_avg' && stageData.bags !== undefined) {
+      inspection.bags = stageData.bags;
+    }
+
     const updates = {
-      samplingStages: JSON.parse(JSON.stringify(stages))
+      samplingStages: JSON.parse(JSON.stringify(stages)),
+      bags: inspection.bags
     };
 
     inspection.changed('samplingStages', true);

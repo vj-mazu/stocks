@@ -16,6 +16,9 @@ const {
   InventoryQualityParameter
 } = require('../models');
 const cacheService = require('../services/cacheService');
+const { atomic } = require('../utils/transactional');
+// Clear caches again after commit, so nobody re-caches the old data in between.
+const clearTransitCaches = () => ['sample-entries/by-role', 'arrivals/band-malal-book'].forEach((p) => cacheService.delPattern(p).catch(() => {}));
 
 // Initialize all associations globally
 require('../models');
@@ -391,7 +394,7 @@ router.get('/in-transit', auth, async (req, res) => {
 });
 
 // POST /:id/approve-place - Move entry from In-Transit to Band Malal Book
-router.post('/:id/approve-place', auth, async (req, res) => {
+router.post('/:id/approve-place', auth, atomic(async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -495,10 +498,10 @@ router.post('/:id/approve-place', auth, async (req, res) => {
     console.error('Error moving to Band Malal Book:', error);
     res.status(500).json({ error: 'Failed to move entry to Band Malal Book' });
   }
-});
+}, { afterCommit: clearTransitCaches }));
 
 // POST /:id/reject-place - Remove place from entry (revert to In-Transit)
-router.post('/:id/reject-place', auth, async (req, res) => {
+router.post('/:id/reject-place', auth, atomic(async (req, res) => {
   try {
     const { id } = req.params;
     const { reason } = req.body;
@@ -628,10 +631,10 @@ router.post('/:id/reject-place', auth, async (req, res) => {
     console.error('Error removing place:', error);
     res.status(500).json({ error: 'Failed to remove place' });
   }
-});
+}, { afterCommit: clearTransitCaches }));
 
 // POST /:id/approve-wb - Approve weigh bridge for a lorry
-router.post('/:id/approve-wb', auth, requireApproverRole, async (req, res) => {
+router.post('/:id/approve-wb', auth, requireApproverRole, atomic(async (req, res) => {
   try {
     const { id } = req.params;
     const Sequelize = require('sequelize');
@@ -710,10 +713,10 @@ router.post('/:id/approve-wb', auth, requireApproverRole, async (req, res) => {
     console.error('Error approving WB:', error);
     res.status(500).json({ error: 'Failed to approve WB' });
   }
-});
+}, { afterCommit: clearTransitCaches }));
 
 // POST /:id/reject-wb - Reject weigh bridge for a lorry
-router.post('/:id/reject-wb', auth, requireApproverRole, async (req, res) => {
+router.post('/:id/reject-wb', auth, requireApproverRole, atomic(async (req, res) => {
   try {
     const { id } = req.params;
     const { reason } = req.body;
@@ -815,7 +818,7 @@ router.post('/:id/reject-wb', auth, requireApproverRole, async (req, res) => {
     console.error('Error rejecting WB:', error);
     res.status(500).json({ error: 'Failed to reject WB' });
   }
-});
+}, { afterCommit: clearTransitCaches }));
 
 module.exports = router;
 

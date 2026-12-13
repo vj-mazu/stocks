@@ -77,8 +77,12 @@ const RiceProduction = sequelize.define('RiceProduction', {
     }
   },
   status: {
-    type: DataTypes.ENUM('pending', 'approved'),
+    type: DataTypes.ENUM('pending', 'approved', 'rejected'),
     defaultValue: 'pending'
+  },
+  rejectionRemarks: {
+    type: DataTypes.TEXT,
+    allowNull: true
   },
   approvedBy: {
     type: DataTypes.INTEGER,

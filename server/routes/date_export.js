@@ -1,5 +1,6 @@
 const express = require('express');
 const PDFDocument = require('pdfkit');
+const { Op } = require('sequelize');
 const { auth, authorize } = require('../middleware/auth');
 const Arrival = require('../models/Arrival');
 const { Warehouse, Kunchinittu } = require('../models/Location');

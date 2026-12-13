@@ -109,7 +109,7 @@ export const generateKunchinintuLedgerPDF = (
     doc.setFont('helvetica', 'normal');
     const avgRate = ledgerData.averageRate || 0;
     doc.setTextColor(16, 185, 129); // Green for rate
-    doc.text(`₹${avgRate.toFixed(2)}/Q`, MARGIN + 135, yPos + 8);
+    doc.text(`₹${Number(avgRate || 0).toFixed(2)}/Q`, MARGIN + 135, yPos + 8);
     doc.setTextColor(0, 0, 0);
 
     yPos += 20;
@@ -129,7 +129,7 @@ export const generateKunchinintuLedgerPDF = (
     doc.text('INWARD', MARGIN + summaryColWidth / 2, yPos + 6, { align: 'center' });
     doc.setFontSize(10);
     doc.text(`${ledgerData.summary.inward.bags} Bags`, MARGIN + summaryColWidth / 2, yPos + 12, { align: 'center' });
-    doc.text(`${ledgerData.summary.inward.netWeight.toFixed(2)} kg`, MARGIN + summaryColWidth / 2, yPos + 17, { align: 'center' });
+    doc.text(`${Number(ledgerData.summary.inward.netWeight || 0).toFixed(2)} kg`, MARGIN + summaryColWidth / 2, yPos + 17, { align: 'center' });
 
     // Outward summary
     doc.setFillColor(254, 226, 226); // Light red
@@ -140,7 +140,7 @@ export const generateKunchinintuLedgerPDF = (
     doc.text('OUTWARD', MARGIN + summaryColWidth + summaryColWidth / 2, yPos + 6, { align: 'center' });
     doc.setFontSize(10);
     doc.text(`${ledgerData.summary.outward.bags} Bags`, MARGIN + summaryColWidth + summaryColWidth / 2, yPos + 12, { align: 'center' });
-    doc.text(`${ledgerData.summary.outward.netWeight.toFixed(2)} kg`, MARGIN + summaryColWidth + summaryColWidth / 2, yPos + 17, { align: 'center' });
+    doc.text(`${Number(ledgerData.summary.outward.netWeight || 0).toFixed(2)} kg`, MARGIN + summaryColWidth + summaryColWidth / 2, yPos + 17, { align: 'center' });
 
     // Remaining summary
     doc.setFillColor(254, 243, 199); // Light amber
@@ -151,7 +151,7 @@ export const generateKunchinintuLedgerPDF = (
     doc.text('REMAINING', MARGIN + summaryColWidth * 2 + summaryColWidth / 2, yPos + 6, { align: 'center' });
     doc.setFontSize(10);
     doc.text(`${ledgerData.summary.remaining.bags} Bags`, MARGIN + summaryColWidth * 2 + summaryColWidth / 2, yPos + 12, { align: 'center' });
-    doc.text(`${ledgerData.summary.remaining.netWeight.toFixed(2)} kg`, MARGIN + summaryColWidth * 2 + summaryColWidth / 2, yPos + 17, { align: 'center' });
+    doc.text(`${Number(ledgerData.summary.remaining.netWeight || 0).toFixed(2)} kg`, MARGIN + summaryColWidth * 2 + summaryColWidth / 2, yPos + 17, { align: 'center' });
 
     yPos += 28;
 
@@ -183,10 +183,10 @@ export const generateKunchinintuLedgerPDF = (
                 r.moisture?.toString() || '-',
                 r.cutting || '-',
                 r.wbNo || '-',
-                r.netWeight?.toFixed(2) || '0.00',
+                Number(r.netWeight || 0).toFixed(2),
                 r.lorryNumber || '-',
-                r.totalAmount ? `₹${r.totalAmount.toFixed(0)}` : '-',
-                r.averageRate ? `₹${r.averageRate.toFixed(2)}` : '-'
+                r.totalAmount ? `₹${Number(r.totalAmount).toFixed(0)}` : '-',
+                r.averageRate ? `₹${Number(r.averageRate).toFixed(2)}` : '-'
             ]),
             theme: 'grid',
             styles: { fontSize: 6, cellPadding: 1.5 },
@@ -231,10 +231,10 @@ export const generateKunchinintuLedgerPDF = (
                 r.moisture?.toString() || '-',
                 r.cutting || '-',
                 r.wbNo || '-',
-                r.netWeight?.toFixed(2) || '0.00',
+                Number(r.netWeight || 0).toFixed(2),
                 r.lorryNumber || '-',
-                r.totalAmount ? `₹${r.totalAmount.toFixed(0)}` : '-',
-                r.averageRate ? `₹${r.averageRate.toFixed(2)}` : '-'
+                r.totalAmount ? `₹${Number(r.totalAmount).toFixed(0)}` : '-',
+                r.averageRate ? `₹${Number(r.averageRate).toFixed(2)}` : '-'
             ]),
             theme: 'grid',
             styles: { fontSize: 6, cellPadding: 1.5 },
@@ -325,7 +325,7 @@ export const generateKunchinintuPortraitPDF = (
     doc.setTextColor(22, 163, 74);
     doc.text('INWARD', margin + summaryBoxWidth / 2, yPos + 4, { align: 'center' });
     doc.setFontSize(7);
-    doc.text(`${summary.inward?.bags || 0} Bags | ${(summary.inward?.netWeight || 0).toFixed(0)} kg`, margin + summaryBoxWidth / 2, yPos + 9, { align: 'center' });
+    doc.text(`${summary.inward?.bags || 0} Bags | ${Number(summary.inward?.netWeight || 0).toFixed(0)} kg`, margin + summaryBoxWidth / 2, yPos + 9, { align: 'center' });
 
     // Outward
     doc.setFillColor(254, 226, 226);
@@ -335,7 +335,7 @@ export const generateKunchinintuPortraitPDF = (
     doc.setFont('helvetica', 'bold');
     doc.text('OUTWARD', margin + summaryBoxWidth + summaryBoxWidth / 2, yPos + 4, { align: 'center' });
     doc.setFontSize(7);
-    doc.text(`${summary.outward?.bags || 0} Bags | ${(summary.outward?.netWeight || 0).toFixed(0)} kg`, margin + summaryBoxWidth + summaryBoxWidth / 2, yPos + 9, { align: 'center' });
+    doc.text(`${summary.outward?.bags || 0} Bags | ${Number(summary.outward?.netWeight || 0).toFixed(0)} kg`, margin + summaryBoxWidth + summaryBoxWidth / 2, yPos + 9, { align: 'center' });
 
     // Remaining
     doc.setFillColor(254, 243, 199);
@@ -345,7 +345,7 @@ export const generateKunchinintuPortraitPDF = (
     doc.setFont('helvetica', 'bold');
     doc.text('REMAINING', margin + summaryBoxWidth * 2 + summaryBoxWidth / 2, yPos + 4, { align: 'center' });
     doc.setFontSize(7);
-    doc.text(`${summary.remaining?.bags || 0} Bags | ${(summary.remaining?.netWeight || 0).toFixed(0)} kg`, margin + summaryBoxWidth * 2 + summaryBoxWidth / 2, yPos + 9, { align: 'center' });
+    doc.text(`${summary.remaining?.bags || 0} Bags | ${Number(summary.remaining?.netWeight || 0).toFixed(0)} kg`, margin + summaryBoxWidth * 2 + summaryBoxWidth / 2, yPos + 9, { align: 'center' });
 
     yPos += summaryBoxHeight + 5;
 

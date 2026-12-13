@@ -59,12 +59,10 @@
   }
 
   /* ---------- 3. TAB NAVIGATION & SUBTAB BARS (SMOOTH TOUCH SWIPE) ---------- */
-  div[style*="display: flex"][style*="border-bottom"],
-  div[style*="display:flex"][style*="border-bottom"],
+  div[style*="display: flex"][style*="border-bottom:"],
+  div[style*="display:flex"][style*="border-bottom:"],
   div[style*="display: flex"][style*="borderBottom"],
   div[style*="display:flex"][style*="borderBottom"],
-  div[style*="border-bottom"],
-  div[style*="borderBottom"],
   .tabs-container,
   .subtab-bar,
   [class*="TabBar"],
@@ -84,8 +82,8 @@
     box-sizing: border-box !important;
   }
 
-  div[style*="border-bottom"]::-webkit-scrollbar,
-  div[style*="borderBottom"]::-webkit-scrollbar,
+  div[style*="display: flex"][style*="border-bottom:"]::-webkit-scrollbar,
+  div[style*="display: flex"][style*="borderBottom"]::-webkit-scrollbar,
   .tabs-container::-webkit-scrollbar,
   .subtab-bar::-webkit-scrollbar,
   [class*="TabBar"]::-webkit-scrollbar,
@@ -93,8 +91,8 @@
     display: none !important;
   }
 
-  div[style*="border-bottom"] button,
-  div[style*="borderBottom"] button,
+  div[style*="display: flex"][style*="border-bottom:"] button,
+  div[style*="display: flex"][style*="borderBottom"] button,
   .tabs-container button,
   .subtab-bar button,
   [class*="TabBar"] button,
@@ -558,4 +556,252 @@
   table.mobile-card-table td { font-size: 11px !important; }
   table.mobile-card-table td::before { font-size: 9px !important; }
   button, .btn { font-size: 12px !important; }
+}
+
+/* ==========================================================================
+   APP FEEL (phones only). Later rules in this file win over the ones above.
+   ========================================================================== */
+@media (max-width: 767px) {
+  body { font-size: 15px !important; background: #f1f5f9 !important; -webkit-tap-highlight-color: transparent; }
+
+  /* ---------- Top bar ---------- */
+  nav { padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px !important; }
+  nav > div > button { min-width: 44px !important; min-height: 40px !important; font-size: 22px !important; }
+
+  /* ---------- Bottom tab bar ---------- */
+  main { padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important; }
+  .app-tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 900; /* below the menu drawer and every pop-up */
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 0 !important;
+    background: #ffffff;
+    border-top: 1px solid #e2e8f0;
+    box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.08);
+    padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+  }
+  .app-tabbar .app-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 52px !important;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 2px !important;
+    margin: 0 !important;
+    border: 0;
+    border-radius: 12px !important;
+    background: transparent;
+    color: #64748b;
+    font-size: 11px !important;
+    font-weight: 600;
+    line-height: 1.1;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .app-tabbar .app-tab-icon { font-size: 20px; line-height: 1; }
+  .app-tabbar .app-tab.active { color: #047857; background: #ecfdf5; }
+  /* Get out of the way of the on-screen keyboard. The bar comes back after a short delay: returning at once
+     would slide it under the finger in the middle of a tap on a button near the bottom, and take the tap. */
+  .app-tabbar { transition: visibility 0s linear 0.4s; }
+  body:has(input:not([type="radio"]):not([type="checkbox"]):focus, textarea:focus) .app-tabbar { visibility: hidden; transition-delay: 0s; }
+
+  /* ---------- Cards: name on top, small label above a clear value ---------- */
+  table.mobile-card-table tr {
+    gap: 8px 12px !important;
+    padding: 12px !important;
+    margin-bottom: 10px !important;
+    border-radius: 14px !important;
+    align-items: start !important;
+  }
+  table.mobile-card-table td {
+    display: block !important;
+    text-align: left !important;
+    font-size: 14px !important;
+    line-height: 1.35 !important;
+    word-break: normal !important;
+    overflow-wrap: anywhere;
+  }
+  table.mobile-card-table td::before {
+    display: block !important;
+    max-width: 100% !important;
+    white-space: normal !important;
+    font-size: 10.5px !important;
+    margin-bottom: 1px;
+  }
+  table.mobile-card-table td[data-label=""]::before,
+  table.mobile-card-table td[data-card-title]::before,
+  table.mobile-card-table td[data-action]::before { display: none !important; }
+  table.mobile-card-table td[data-card-title] {
+    display: block !important;
+    order: -1;
+    font-size: 16px !important;
+    padding-bottom: 6px !important;
+    margin: 0 !important;
+  }
+  table.mobile-card-table td[data-collapsed] { display: none !important; order: 3; }
+  table.mobile-card-table tr.mobile-card-expanded td[data-collapsed] { display: block !important; }
+  table.mobile-card-table .mobile-card-toggle { order: 2; min-height: 36px !important; font-size: 12px !important; border-radius: 8px !important; margin: 0 !important; }
+  table.mobile-card-table td[data-action] {
+    order: 4;
+    display: flex !important;
+    gap: 8px !important;
+    padding-top: 8px !important;
+    margin: 0 !important;
+  }
+  table.mobile-card-table td[data-action] button,
+  table.mobile-card-table td[data-action] a {
+    min-height: 40px !important;
+    max-height: none !important;
+    min-width: 44px !important;
+    padding: 6px 14px !important;
+    font-size: 13px !important;
+    border-radius: 8px !important;
+  }
+  table.mobile-card-table tr[data-fullwidth-row="true"] td,
+  table.mobile-card-table tr.total-row td { display: flex !important; font-size: 13px !important; }
+  table.mobile-card-table tr[data-fullwidth-row="true"] td::before { display: none !important; }
+
+  /* ---------- Forms and pop-up sheets ---------- */
+  input:not([type="radio"]):not([type="checkbox"]):not([type="file"]),
+  select,
+  textarea { min-height: 44px !important; font-size: 16px !important; border-radius: 10px !important; }
+  input[type="radio"], input[type="checkbox"] { width: 20px !important; height: 20px !important; }
+  label, .form-label, [class*="Label"] { font-size: 13px !important; }
+  .mobile-sheet-content button { min-height: 42px; }
+  .mobile-sheet-content { max-height: 92vh !important; max-height: 92dvh !important; overscroll-behavior: contain; }
+}
+
+@media (max-width: 400px) {
+  table.mobile-card-table td { font-size: 14px !important; }
+  table.mobile-card-table td::before { font-size: 10.5px !important; }
+  table.mobile-card-table td[data-card-title] { font-size: 16px !important; }
+}
+
+/* One close button in the drawer: the top-bar ✕ already sits above it */
+@media (max-width: 767px) {
+  nav .mobile-close-btn { display: none !important; }
+}
+
+/* Screens without the top bar (login) go edge to edge */
+@media (max-width: 767px) {
+  .App:not(:has(nav)),
+  #root:not(:has(nav)) { padding-left: 0 !important; padding-right: 0 !important; }
+}
+
+/* Tab rows wider than the screen swipe sideways (tagged by MobileViewEnhancer) */
+@media (max-width: 767px) {
+  main .mobile-swipe-row {
+    overflow-x: auto !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  main .mobile-swipe-row::-webkit-scrollbar { display: none; }
+  main .mobile-swipe-row > button { flex: 0 0 auto !important; white-space: nowrap !important; }
+}
+
+/* Boxes you fill in or pick from take the full card width */
+@media (max-width: 767px) {
+  table.mobile-card-table td[data-field] { grid-column: 1 / -1 !important; }
+}
+
+/* Narrow pick-lists inside pop-ups: less padding so the chosen word is readable */
+@media (max-width: 767px) {
+  .mobile-sheet-content select { padding-left: 4px !important; padding-right: 0 !important; text-overflow: ellipsis; }
+}
+
+/* Phone: stock report lines stay side by side (Qtls | Bags | Product | Variety | Packaging | Location) */
+@media (max-width: 767px) {
+  div.report-row[style] {
+    grid-template-columns: 36px 44px 40px minmax(0, 1fr) minmax(0, 62px) 38px !important;
+    gap: 3px !important;
+    overflow-wrap: anywhere;
+    align-items: center;
+  }
+}
+
+@media (max-width: 767px) {
+  /* "Closing Stock" has empty cells after it, so let it stay on one line */
+  div.report-row > div:nth-child(3):has(+ div:empty) {
+    white-space: nowrap;
+  }
+}
+
+/* ---------- Records as clear separate cards (11-12 Dec) ----------
+   Every record gets: a strong outline, a coloured left edge, a tinted title strip, a real shadow and a gap
+   to the next record, so it is obvious where one record ends and the next starts. */
+@media (max-width: 767px) {
+  table.mobile-card-table tr:not([data-fullwidth-row="true"]):not(.total-row),
+  .mobile-cards-view > div {
+    background: #ffffff !important;
+    border: 1.5px solid #94a3b8 !important;
+    border-left: 6px solid #059669 !important;
+    border-radius: 14px !important;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.16) !important;
+    margin: 0 0 16px 0 !important;
+    overflow: hidden;
+  }
+  table.mobile-card-table tr:not([data-fullwidth-row="true"]):not(.total-row) {
+    padding: 0 12px 12px 12px !important;
+    row-gap: 0 !important;
+  }
+  /* title strip across the top of every card */
+  table.mobile-card-table tr:not([data-fullwidth-row="true"]) td[data-card-title] {
+    background: #ecfdf5 !important;
+    border-bottom: 1.5px solid #6ee7b7 !important;
+    margin: 0 -12px 8px -12px !important;
+    max-width: none !important;
+    width: auto !important;
+    padding: 11px 12px !important;
+    font-size: 16px !important;
+    color: #064e3b !important;
+  }
+  /* thin line between the fields so rows of a card do not run together */
+  table.mobile-card-table td:not([data-card-title]):not([data-action]) {
+    border-bottom: 1px dashed #cbd5e1 !important;
+    padding: 7px 0 !important;
+  }
+  table.mobile-card-table td[data-action] {
+    border-top: 1.5px solid #e2e8f0 !important;
+    margin-top: 6px !important;
+    padding-top: 10px !important;
+  }
+  table.mobile-card-table .mobile-card-toggle { margin-top: 8px !important; }
+  /* the list around the cards: a light grey tray so the white cards stand out */
+  .mobile-cards-view { background: #e8edf3; border-radius: 12px; padding: 10px !important; }
+  /* total / summary rows stay quiet but still outlined */
+  table.mobile-card-table tr[data-fullwidth-row="true"],
+  table.mobile-card-table tr.total-row { border: 1.5px solid #94a3b8 !important; margin-bottom: 14px !important; }
+}
+
+/* ---------- Tidy-ups from the full page tour (12 Dec) ---------- */
+@media (max-width: 767px) {
+  /* the old desktop table outline (a thin black box) drew a second frame around the cards */
+  table.mobile-card-table { border: none !important; outline: none !important; }
+  /* page headings with a button beside them must not touch it */
+  main div[style*="justify-content: space-between"] { gap: 10px; }
+}
+
+@media (max-width: 767px) {
+  /* Inside a lot pop-up the reader wants every value (moisture, cutting, bend...) - do not hide them behind "Show details" */
+  .mobile-sheet-content table.mobile-card-table td[data-collapsed] { display: block !important; }
+  .mobile-sheet-content table.mobile-card-table .mobile-card-toggle { display: none !important; }
+}
+
+@media (max-width: 767px) {
+  /* a heading with a button beside it: keep a gap, and drop the button under the heading if there is no room */
+  main div:has(> h1 + button), main div:has(> h2 + button), main div:has(> h3 + button) { gap: 10px !important; flex-wrap: wrap !important; }
+}
+
+@media (max-width: 767px) {
+  /* lot pop-up: a tall sticky block (quality values) stayed pinned on top and covered the rate table + Link Rate button below it */
+  .mobile-sheet-content div[style*="position: sticky"], .mobile-sheet-content div[style*="position:sticky"] { position: relative !important; top: auto !important; box-shadow: none !important; }
 }

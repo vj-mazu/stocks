@@ -2,6 +2,7 @@ const multer = require('multer');
 const path = require('path');
 const fs = require('fs').promises;
 const sharp = require('sharp');
+const objectStorage = require('./objectStorage');
 
 class FileUploadService {
   constructor() {
@@ -102,6 +103,12 @@ class FileUploadService {
         fileName = path.basename(compressedPath);
       }
 
+      // Copy to permanent storage if configured. If this fails the save fails,
+      // so the user knows the photo was not kept.
+      if (objectStorage.isEnabled()) {
+        await objectStorage.putFile(`sample-entries/${fileName}`, filePath, options.compress ? 'image/jpeg' : file.mimetype);
+      }
+
       // Generate file URL (relative to server)
       const fileUrl = `/uploads/sample-entries/${fileName}`;
 
@@ -155,8 +162,13 @@ class FileUploadService {
    */
   async deleteFile(fileName) {
     try {
-      const filePath = path.join(this.uploadDir, fileName);
-      await fs.unlink(filePath);
+      const safeName = path.basename(String(fileName || ''));
+      if (!safeName) return false;
+      const filePath = path.join(this.uploadDir, safeName);
+      if (objectStorage.isEnabled()) await objectStorage.removeFile(`sample-entries/${safeName}`);
+      await fs.unlink(filePath).catch((e) => {
+        if (!objectStorage.isEnabled()) throw e;
+      });
       return true;
     } catch (error) {
       console.error('Error deleting file:', error);

@@ -45,7 +45,11 @@ server/*_report.txt
 server/server-dev.log
 
 # Server scripts (debug)
-server/scripts/
+server/scripts/*
+!server/scripts/add-critical-indexes.js
+!server/scripts/backup-database.js
+!server/scripts/executeRiceStockMigration.js
+!server/scripts/rollbackRiceStockMigration.js
 
 # Client debug files
 client/ts-errors.txt

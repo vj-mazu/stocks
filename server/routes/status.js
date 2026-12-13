@@ -52,7 +52,7 @@ router.post('/:entryType/:entryId', auth, async (req, res) => {
     try {
         const { entryType, entryId } = req.params;
         const { status, metadata } = req.body;
-        const userId = req.user?.id;
+        const userId = req.user?.userId;
 
         if (!status) {
             return res.status(400).json({
@@ -163,7 +163,7 @@ router.post('/batch/get', auth, async (req, res) => {
 router.post('/batch/update', auth, async (req, res) => {
     try {
         const { updates } = req.body;
-        const userId = req.user?.id;
+        const userId = req.user?.userId;
 
         if (!updates || !Array.isArray(updates)) {
             return res.status(400).json({

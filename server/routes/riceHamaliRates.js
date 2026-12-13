@@ -79,7 +79,7 @@ router.get('/work-type/:workType', auth, async (req, res) => {
 });
 
 // Add new rice hamali rate
-router.post('/', auth, async (req, res) => {
+router.post('/', auth, authorize('manager', 'admin'), async (req, res) => {
   try {
     const {
       work_type,
@@ -92,8 +92,8 @@ router.post('/', auth, async (req, res) => {
 
     const [result] = await sequelize.query(`
       INSERT INTO rice_hamali_rates 
-      (work_type, work_detail, rate_18_21, rate_21_24, rate_24_27, display_order)
-      VALUES (:work_type, :work_detail, :rate_18_21, :rate_21_24, :rate_24_27, :display_order)
+      (work_type, work_detail, rate_18_21, rate_21_24, rate_24_27, display_order, created_at, updated_at)
+      VALUES (:work_type, :work_detail, :rate_18_21, :rate_21_24, :rate_24_27, :display_order, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       RETURNING *
     `, {
       replacements: {
@@ -121,7 +121,7 @@ router.post('/', auth, async (req, res) => {
 });
 
 // Update rice hamali rate
-router.put('/:id', auth, async (req, res) => {
+router.put('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
   try {
     const { id } = req.params;
     const {
@@ -184,7 +184,7 @@ router.put('/:id', auth, async (req, res) => {
 });
 
 // Delete rice hamali rate
-router.delete('/:id', auth, async (req, res) => {
+router.delete('/:id', auth, authorize('manager', 'admin'), async (req, res) => {
   try {
     const { id } = req.params;
 

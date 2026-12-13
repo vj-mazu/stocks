@@ -373,19 +373,22 @@ const RiceLedger: React.FC = () => {
                 setDateFrom(todayStr);
                 setDateTo(todayStr);
                 break;
-            case 'yesterday':
+            case 'yesterday': {
                 const yesterday = new Date();
                 yesterday.setDate(today.getDate() - 1);
-                const yStr = yesterday.toISOString().split('T')[0];
+                const yStr = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`;
                 setDateFrom(yStr);
                 setDateTo(yStr);
                 break;
-            case 'last7':
+            }
+            case 'last7': {
                 const last7 = new Date();
                 last7.setDate(today.getDate() - 7);
-                setDateFrom(last7.toISOString().split('T')[0]);
+                const l7Str = `${last7.getFullYear()}-${String(last7.getMonth() + 1).padStart(2, '0')}-${String(last7.getDate()).padStart(2, '0')}`;
+                setDateFrom(l7Str);
                 setDateTo(todayStr);
                 break;
+            }
             case 'thisMonth':
                 setDateFrom(`${year}-${month}-01`);
                 setDateTo(todayStr);
@@ -653,7 +656,7 @@ const RiceLedger: React.FC = () => {
                         <Label>Location *</Label>
                         <Select
                             value={selectedLocation}
-                            onChange={(e) => setSelectedLocation(e.target.value)}
+                            onChange={(e) => { setSelectedLocation(e.target.value); setPage(1); }}
                         >
                             <option value="">-- Select Location --</option>
                             {locations.map(loc => (
@@ -668,7 +671,7 @@ const RiceLedger: React.FC = () => {
                         <Label>Product Type</Label>
                         <Select
                             value={productType}
-                            onChange={(e) => setProductType(e.target.value)}
+                            onChange={(e) => { setProductType(e.target.value); setPage(1); }}
                         >
                             <option value="">All Products</option>
                             {productTypes.map(pt => (
@@ -682,7 +685,7 @@ const RiceLedger: React.FC = () => {
                         <Input
                             type="date"
                             value={dateFrom}
-                            onChange={(e) => setDateFrom(e.target.value)}
+                            onChange={(e) => { setDateFrom(e.target.value); setPage(1); }}
                         />
                         {locations.find(l => l.code === selectedLocation)?.isDirectLoad && (
                             <QuickDateContainer>

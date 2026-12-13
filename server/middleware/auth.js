@@ -14,7 +14,10 @@ const auth = async (req, res, next) => {
       return res.status(401).json({ error: 'Access denied. No token provided.' });
     }
 
-    const JWT_SECRET = process.env.JWT_SECRET || 'a3f7e9b1c4d8f2e6a0b5c3d9e7f1a4b8c2d6e0f3a7b1c5d9e3f7a0b4c8d2e6';
+    const JWT_SECRET = process.env.JWT_SECRET;
+    if (!JWT_SECRET) {
+      return res.status(500).json({ error: 'Server authentication configuration missing' });
+    }
     let decoded;
     try {
       decoded = jwt.verify(token, JWT_SECRET);
@@ -28,35 +31,39 @@ const auth = async (req, res, next) => {
       throw jwtError;
     }
 
-    // Check user cache first (saves ~50-80ms DB roundtrip)
+    // The token only proves WHO the user is. Their role, staff type and active
+    // status are always taken from the database (cached for 30s), so demoting
+    // or deactivating a user takes effect within 30 seconds, not when the
+    // token expires.
     const cacheKey = decoded.userId;
+    let profile = null;
     const cached = userCache.get(cacheKey);
     if (cached && Date.now() - cached.time < USER_CACHE_TTL) {
-      decoded.effectiveRole = resolveEffectiveRole(decoded);
-      req.user = decoded;
-      return next();
+      profile = cached.profile;
+    } else {
+      profile = await User.findOne({
+        where: { id: decoded.userId, isActive: true },
+        attributes: ['id', 'username', 'role', 'staffType', 'subRole', 'fullName'],
+        raw: true
+      });
+      if (!profile) {
+        userCache.delete(cacheKey);
+        return res.status(401).json({ error: 'User account not found or inactive. Please contact admin.' });
+      }
+      userCache.set(cacheKey, { time: Date.now(), profile });
     }
 
-    // Cache miss — check DB
-    const user = await User.findOne({
-      where: {
-        id: decoded.userId,
-        isActive: true
-      },
-      attributes: ['id'],
-      raw: true
-    });
-
-    if (!user) {
-      userCache.delete(cacheKey);
-      return res.status(401).json({ error: 'User account not found or inactive. Please contact admin.' });
-    }
-
-    // Cache the verified user
-    userCache.set(cacheKey, { time: Date.now() });
-    decoded.effectiveRole = resolveEffectiveRole(decoded);
-    req.user = decoded;
-    next();
+    const user = {
+      ...decoded,
+      username: profile.username,
+      role: profile.role,
+      staffType: profile.staffType || null,
+      subRole: profile.subRole || null,
+      fullName: profile.fullName || decoded.fullName || null
+    };
+    user.effectiveRole = resolveEffectiveRole(user);
+    req.user = user;
+    return next();
   } catch (error) {
     console.error('Auth middleware error:', error);
     res.status(401).json({ error: 'Token is not valid.' });

@@ -454,7 +454,7 @@ const hasDisplayableQualitySnapshot = (attempt: any) =>
 const isProvidedNumeric = (rawValue: any, fallbackValue?: any) => {
   if (rawValue !== null && rawValue !== undefined && String(rawValue).trim() !== '') return true;
   if (fallbackValue === null || fallbackValue === undefined || String(fallbackValue).trim() === '') return false;
-  return Number.isFinite(Number(fallbackValue));
+  return Number(fallbackValue) > 0; // 0 = not entered (typed values have rawValue)
 };
 const isProvidedAlpha = (rawValue: any, fallbackValue?: any) => {
   if (rawValue !== null && rawValue !== undefined && String(rawValue).trim() !== '') return true;

@@ -1178,6 +1178,7 @@ const PattiCalculationModal: React.FC<PattiCalculationModalProps> = ({ entry, is
     const setDfRate = (val: number) => (pattiMode === 'party' ? setPartyDfRate(val) : setMillDfRate(val));
 
     const lessWb = pattiMode === 'party' ? partyLessWb : millLessWb;
+    const setLessWb = (val: number) => (pattiMode === 'party' ? setPartyLessWb(val) : setMillLessWb(val));
 
     const showLessDf = pattiMode === 'party' ? showPartyLessDf : showMillLessDf;
     const setShowLessDf = (val: boolean) => (pattiMode === 'party' ? setShowPartyLessDf(val) : setShowMillLessDf(val));

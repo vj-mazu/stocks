@@ -741,7 +741,7 @@ const PendingApprovals: React.FC = () => {
                 setSelectedRateIds([]);
             } else if (activeTab === 'lorry-quality') {
                 const token = localStorage.getItem('token');
-                const response = await axios.get(`${API_URL}/sample-entries/by-role?status=PHYSICAL_INSPECTION`, {
+                const response = await axios.get(`${API_URL}/sample-entries/by-role?status=PHYSICAL_INSPECTION&pageSize=1000`, {
                     headers: { Authorization: `Bearer ${token}` }
                 });
                 const activeEntries = (response.data.entries || []).filter((entry: any) => !entry.lotAllotment?.closedAt);

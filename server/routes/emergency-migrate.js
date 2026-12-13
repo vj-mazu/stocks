@@ -7,6 +7,9 @@
 const express = require('express');
 const router = express.Router();
 const { sequelize } = require('../config/database');
+const { auth, authorize } = require('../middleware/auth');
+
+router.use(auth, authorize('admin'));
 
 router.post('/run-142-migration', async (req, res) => {
     try {

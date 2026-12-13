@@ -6,6 +6,7 @@ const Arrival = require('../models/Arrival');
 const User = require('../models/User');
 const { auth, authorize } = require('../middleware/auth');
 const { sequelize } = require('../config/database');
+const { atomic } = require('../utils/transactional');
 
 // Get other hamali entries for an arrival
 router.get('/arrival/:arrivalId', auth, async (req, res) => {
@@ -209,7 +210,7 @@ router.post('/batch', auth, async (req, res) => {
         LEFT JOIN rice_hamali_rates rhr ON rhe.rice_hamali_rate_id = rhr.id
         LEFT JOIN users u ON rhe.created_by = u.id
         LEFT JOIN rice_stock_movements rsm ON rhe.rice_stock_movement_id = rsm.id
-        LEFT JOIN packagings p ON rsm."packagingId" = p.id
+        LEFT JOIN packagings p ON rsm.packaging_id = p.id
         WHERE rhe.rice_stock_movement_id IN (${movePlaceholders}) 
           AND rhe.is_active = true
           AND rhe.remarks LIKE 'Other Hamali:%'
@@ -242,7 +243,7 @@ router.post('/batch', auth, async (req, res) => {
 });
 
 // Create other hamali entries (bulk)
-router.post('/bulk', auth, async (req, res) => {
+router.post('/bulk', auth, atomic(async (req, res) => {
   try {
     const { arrivalId, riceProductionId, stockMovementId, movementType, isStockMovement, entries } = req.body;
 
@@ -415,7 +416,7 @@ router.post('/bulk', auth, async (req, res) => {
     console.error('Error creating other hamali entries:', error);
     res.status(500).json({ error: 'Failed to create other hamali entries' });
   }
-});
+}));
 
 // Update other hamali entry
 router.put('/:id', auth, async (req, res) => {
@@ -727,7 +728,7 @@ router.get('/summary/:date', auth, async (req, res) => {
             LEFT JOIN rice_hamali_rates rhr ON rhe.rice_hamali_rate_id = rhr.id
             LEFT JOIN users u ON rhe.created_by = u.id
             LEFT JOIN rice_stock_movements rsm ON rhe.rice_stock_movement_id = rsm.id
-            LEFT JOIN packagings p ON rsm."packagingId" = p.id
+            LEFT JOIN packagings p ON rsm.packaging_id = p.id
             WHERE rhe.rice_stock_movement_id IN (${movePlaceholders}) 
               AND rhe.is_active = true
               AND rhe.remarks LIKE 'Other Hamali:%'

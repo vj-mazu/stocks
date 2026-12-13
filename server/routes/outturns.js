@@ -5,6 +5,7 @@ const Outturn = require('../models/Outturn');
 const User = require('../models/User');
 const Arrival = require('../models/Arrival');
 const RiceProduction = require('../models/RiceProduction');
+const { atomic } = require('../utils/transactional');
 
 const router = express.Router();
 
@@ -37,7 +38,7 @@ router.get('/', auth, async (req, res) => {
     `);
 
     // Cache headers for 2 minutes
-    res.set('Cache-Control', 'public, max-age=120');
+    res.set('Cache-Control', 'private, no-cache'); // always revalidate, so edits show at once
     res.json(outturns);
   } catch (error) {
     console.error('Error fetching outturns:', error);
@@ -86,7 +87,7 @@ router.post('/', auth, async (req, res) => {
 });
 
 // Update outturn (Manager/Admin only)
-router.put('/:id', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {
+router.put('/:id', auth, authorize('manager', 'admin', 'inventory_head'), atomic(async (req, res) => {
   try {
     const { id } = req.params;
     const { code, allottedVariety, type } = req.body;
@@ -147,10 +148,10 @@ router.put('/:id', auth, authorize('manager', 'admin', 'inventory_head'), async 
     console.error('Error updating outturn:', error);
     res.status(500).json({ error: 'Failed to update outturn' });
   }
-});
+}));
 
 // Delete outturn
-router.delete('/:id', auth, async (req, res) => {
+router.delete('/:id', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {
   try {
     const { id } = req.params;
 
@@ -176,7 +177,7 @@ router.post('/:id/clear', auth, authorize('admin', 'manager', 'inventory_head'),
     const { id } = req.params;
     const { clearDate } = req.body; // Date when outturn is being cleared
 
-    const outturn = await Outturn.findByPk(id);
+    const outturn = await Outturn.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
     if (!outturn) {
       await transaction.rollback();
       return res.status(404).json({ error: 'Outturn not found' });
@@ -233,12 +234,15 @@ router.post('/:id/clear', auth, authorize('admin', 'manager', 'inventory_head'),
     // Create a RiceProduction entry to consume the remaining bags
     // This will show in "Working" section and properly close the outturn
     // Product type: "Outturn Clearing" to indicate this is a clearing entry
+    const Packaging = require('../models/Packaging');
+    const defaultPkg = await Packaging.findOne({ order: [['id', 'ASC']], transaction });
+
     await RiceProduction.create({
       outturnId: id,
       date: clearDate,
       productType: 'Bran', // Use Bran as it doesn't deduct bags (waste/loss)
       quantityQuintals: remainingBags / 3, // Convert paddy bags to quintals (1 quintal = 3 bags)
-      packagingId: 1, // Dummy packaging (will be ignored for Bran)
+      packagingId: defaultPkg ? defaultPkg.id : 1, // Dummy packaging (will be ignored for Bran)
       bags: 0, // No output bags (waste/loss) - paddyBagsDeducted handles the consumption
       paddyBagsDeducted: remainingBags, // Consume all remaining bags (this is what matters!)
       movementType: 'kunchinittu',

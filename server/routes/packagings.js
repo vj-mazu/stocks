@@ -1,6 +1,7 @@
 const express = require('express');
 const { auth, authorize } = require('../middleware/auth');
 const Packaging = require('../models/Packaging');
+const { atomic } = require('../utils/transactional');
 
 const router = express.Router();
 
@@ -77,7 +78,7 @@ router.post('/', auth, authorize('manager', 'admin', 'inventory_head'), async (r
 });
 
 // Update packaging (Manager/Admin only)
-router.put('/:id', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {
+router.put('/:id', auth, authorize('manager', 'admin', 'inventory_head'), atomic(async (req, res) => {
   try {
     const packaging = await Packaging.findByPk(req.params.id);
     if (!packaging) {
@@ -138,7 +139,7 @@ router.put('/:id', auth, authorize('manager', 'admin', 'inventory_head'), async 
     console.error('Update packaging error:', error);
     res.status(500).json({ error: 'Failed to update packaging' });
   }
-});
+}));
 
 // Delete packaging (Manager/Admin only)
 router.delete('/:id', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {

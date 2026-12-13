@@ -152,66 +152,7 @@ router.get('/pending-list', auth, async (req, res) => {
   }
 });
 
-// Bulk approve rice productions
-router.post('/bulk-approve', auth, async (req, res) => {
-  try {
-    if (req.user.role === 'staff') {
-      return res.status(403).json({ error: 'Access denied. Manager or Admin role required.' });
-    }
-
-    const { productionIds } = req.body;
-    if (!productionIds || !Array.isArray(productionIds) || productionIds.length === 0) {
-      return res.status(400).json({ error: 'Production IDs are required' });
-    }
-
-    await RiceProduction.update(
-      {
-        status: 'approved',
-        approvedBy: req.user.userId,
-        approvedAt: new Date()
-      },
-      { where: { id: productionIds, status: 'pending' } }
-    );
-
-    // Clear cache
-    await require('../services/cacheService').clear();
-
-    res.json({ message: `${productionIds.length} production(s) approved successfully` });
-  } catch (error) {
-    console.error('Bulk approve rice productions error:', error);
-    res.status(500).json({ error: 'Failed to approve rice productions' });
-  }
-});
-
-// Bulk reject rice productions
-router.post('/bulk-reject', auth, async (req, res) => {
-  try {
-    if (req.user.role === 'staff') {
-      return res.status(403).json({ error: 'Access denied. Manager or Admin role required.' });
-    }
-
-    const { productionIds, remarks } = req.body;
-    if (!productionIds || !Array.isArray(productionIds) || productionIds.length === 0) {
-      return res.status(400).json({ error: 'Production IDs are required' });
-    }
-
-    await RiceProduction.update(
-      {
-        status: 'rejected',
-        rejectionRemarks: remarks || null
-      },
-      { where: { id: productionIds, status: 'pending' } }
-    );
-
-    // Clear cache
-    await require('../services/cacheService').clear();
-
-    res.json({ message: `${productionIds.length} production(s) rejected successfully` });
-  } catch (error) {
-    console.error('Bulk reject rice productions error:', error);
-    res.status(500).json({ error: 'Failed to reject rice productions' });
-  }
-});
+// NOTE: bulk-approve / bulk-reject are defined further below (manager/admin/inventory_head only).
 
 // Get rice productions by outturn
 router.get('/outturn/:id', auth, async (req, res) => {
@@ -663,6 +604,8 @@ router.post('/bulk-approve', auth, authorize('manager', 'admin', 'inventory_head
       }
     }
 
+    await require('../services/cacheService').clear();
+
     res.json({
       message: `Bulk approval completed: ${results.approved.length} approved, ${results.failed.length} failed`,
       results
@@ -697,13 +640,16 @@ router.post('/bulk-reject', auth, authorize('manager', 'admin', 'inventory_head'
         }
 
         await production.update({
-          status: 'rejected'
+          status: 'rejected',
+          rejectionRemarks: remarks || null
         });
         results.rejected.push(id);
       } catch (error) {
         results.failed.push({ id, reason: error.message });
       }
     }
+
+    await require('../services/cacheService').clear();
 
     res.json({
       message: `Bulk rejection completed: ${results.rejected.length} rejected, ${results.failed.length} failed`,

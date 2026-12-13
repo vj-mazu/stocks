@@ -173,6 +173,7 @@ router.get('/pdf/arrivals', auth, async (req, res) => {
     const doc = new PDFDocument({
       size: 'A4',
       margin: 40,
+      bufferPages: true,
       info: {
         Title: 'Arrivals Report',
         Author: 'Manjunath Mill'
@@ -215,8 +216,8 @@ router.get('/pdf/arrivals', auth, async (req, res) => {
       y = checkNewPage(doc, y, 60);
 
       // Section header
-      const sectionTotalBags = sectionRecords.reduce((sum, r) => sum + (r.bags || 0), 0);
-      const sectionTotalQtl = sectionRecords.reduce((sum, r) => sum + (r.netWeight || 0), 0) / 1000;
+      const sectionTotalBags = sectionRecords.reduce((sum, r) => sum + (parseInt(r.bags, 10) || 0), 0);
+      const sectionTotalQtl = sectionRecords.reduce((sum, r) => sum + (parseFloat(r.netWeight) || 0), 0) / 1000;
       y = drawSectionHeader(doc, `${title} (${sectionRecords.length} entries, ${sectionTotalBags} bags, ${sectionTotalQtl.toFixed(2)} Q)`, y);
 
       // Table header
@@ -422,8 +423,8 @@ router.get('/pdf/shifting', auth, async (req, res) => {
     for (const [title, sectionRecords] of Object.entries(sections)) {
       y = checkNewPage(doc, y, 60);
 
-      const sectionTotalBags = sectionRecords.reduce((sum, r) => sum + (r.bags || 0), 0);
-      const sectionTotalQtl = sectionRecords.reduce((sum, r) => sum + (r.netWeight || 0), 0) / 1000;
+      const sectionTotalBags = sectionRecords.reduce((sum, r) => sum + (parseInt(r.bags, 10) || 0), 0);
+      const sectionTotalQtl = sectionRecords.reduce((sum, r) => sum + (parseFloat(r.netWeight) || 0), 0) / 1000;
       y = drawSectionHeader(doc, `${title} (${sectionRecords.length} entries, ${sectionTotalBags} bags, ${sectionTotalQtl.toFixed(2)} Q)`, y);
       y = drawTableHeader(doc, columns, y, { bg: '#7c3aed', text: '#ffffff' });
 
@@ -459,8 +460,9 @@ router.get('/pdf/stock', auth, async (req, res) => {
 
     if (month) {
       const [year, monthNum] = month.split('-');
+      const y = parseInt(year), m = parseInt(monthNum);
       const startDate = `${year}-${monthNum}-01`;
-      const endDate = new Date(parseInt(year), parseInt(monthNum), 0).toISOString().split('T')[0];
+      const endDate = `${year}-${monthNum}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
       where.date = { [Op.gte]: startDate, [Op.lte]: endDate };
     } else if (dateFrom || dateTo) {
       where.date = {};
@@ -489,8 +491,8 @@ router.get('/pdf/stock', auth, async (req, res) => {
     });
 
     // Calculate totals
-    const totalBags = arrivals.reduce((sum, a) => sum + (a.bags || 0), 0);
-    const totalWeight = arrivals.reduce((sum, a) => sum + (a.netWeight || 0), 0);
+    const totalBags = arrivals.reduce((sum, a) => sum + (parseInt(a.bags, 10) || 0), 0);
+    const totalWeight = arrivals.reduce((sum, a) => sum + (parseFloat(a.netWeight) || 0), 0);
 
     // Create PDF
     const doc = new PDFDocument({ size: 'A4', margin: 40 });
@@ -532,8 +534,8 @@ router.get('/pdf/stock', auth, async (req, res) => {
     for (const [title, sectionRecords] of Object.entries(sections)) {
       y = checkNewPage(doc, y, 60);
 
-      const sectionTotalBags = sectionRecords.reduce((sum, r) => sum + (r.bags || 0), 0);
-      const sectionTotalQtl = sectionRecords.reduce((sum, r) => sum + (r.netWeight || 0), 0) / 1000;
+      const sectionTotalBags = sectionRecords.reduce((sum, r) => sum + (parseInt(r.bags, 10) || 0), 0);
+      const sectionTotalQtl = sectionRecords.reduce((sum, r) => sum + (parseFloat(r.netWeight) || 0), 0) / 1000;
       y = drawSectionHeader(doc, `${title} (${sectionRecords.length} entries, ${sectionTotalBags} bags, ${sectionTotalQtl.toFixed(2)} Q)`, y);
       y = drawTableHeader(doc, columns, y, { bg: '#dc2626', text: '#ffffff' });
 

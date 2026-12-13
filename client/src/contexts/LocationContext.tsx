@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import axios from 'axios';
 import { API_URL } from '../config/api';
+import { useAuth } from './AuthContext';
 
 interface Warehouse {
   id: number;
@@ -212,16 +213,23 @@ export const LocationProvider: React.FC<LocationProviderProps> = ({ children }) 
     }
   };
 
-  // Fetch initial data
+  const { user } = useAuth();
+
+  // Fetch initial data whenever authenticated user changes
   useEffect(() => {
     const token = localStorage.getItem('token');
-    if (token) {
+    if (token && user) {
       fetchWarehouses();
       fetchKunchinittus();
       fetchVarieties();
       fetchRiceVarieties();
+    } else if (!user) {
+      setWarehouses([]);
+      setKunchinittus([]);
+      setVarieties([]);
+      setRiceVarieties([]);
     }
-  }, []);
+  }, [user?.id]);
 
   const value: LocationContextType = {
     warehouses,

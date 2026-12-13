@@ -570,6 +570,7 @@ const KunchinintuLedger: React.FC = () => {
 
       const allLedgerData = await Promise.all(ledgerPromises);
       setMultipleLedgerData(allLedgerData);
+      setLedgerData(allLedgerData.length > 0 ? allLedgerData[0] : null);
 
       // Show pagination info if available and update state
       const firstLedgerWithPagination = allLedgerData.find((ld: any) => ld.pagination);
@@ -1414,7 +1415,7 @@ const KunchinintuLedger: React.FC = () => {
                             <td><strong>{entry.to}</strong></td>
                             <td><strong>{entry.variety}</strong></td>
                             <td><strong>+{entry.bags}</strong></td>
-                            <td><strong>+{entry.netWeight.toFixed(2)}</strong></td>
+                            <td><strong>+{Number(entry.netWeight || 0).toFixed(2)}</strong></td>
                           </tr>
                         ))}
                         {viewMode === 'detailed' && ledgerData.transactions?.inward.map((record, idx) => (
@@ -1512,7 +1513,7 @@ const KunchinintuLedger: React.FC = () => {
                           </td>
                           <td><strong>{entry.variety}</strong></td>
                           <td><strong>-{entry.bags}</strong></td>
-                          <td><strong>-{entry.netWeight.toFixed(2)}</strong></td>
+                          <td><strong>-{Number(entry.netWeight || 0).toFixed(2)}</strong></td>
                         </tr>
                       ))}
                       {viewMode === 'detailed' && groupBy === 'kunchinittu' && ledgerData.transactions?.outward.map((record, idx) => (

@@ -26,7 +26,7 @@ router.get('/', auth, async (req, res) => {
     worksCacheTimestamp = Date.now();
 
     // Set cache headers for client-side caching
-    res.set('Cache-Control', 'public, max-age=300'); // 5 minutes
+    res.set('Cache-Control', 'private, no-cache'); // always revalidate, so edits show at once
     res.json({ works });
   } catch (error) {
     console.error('Error fetching other hamali works:', error);

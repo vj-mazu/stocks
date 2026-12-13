@@ -162,17 +162,10 @@ const RecordsManagementPage: React.FC = () => {
 
   // Get business date (if before 6 AM, use previous day)
   const getBusinessDate = () => {
-    const now = new Date();
-    const hours = now.getHours();
-
-    if (hours < 6) {
-      // Before 6 AM, use previous day
-      const yesterday = new Date(now);
-      yesterday.setDate(yesterday.getDate() - 1);
-      return yesterday.toISOString().split('T')[0];
-    }
-
-    return now.toISOString().split('T')[0];
+    // Business day starts at 6 AM; build the date in local time (toISOString gives the UTC date)
+    const d = new Date(Date.now() - 6 * 60 * 60 * 1000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   };
 
   // Handle tab change with month filter reset
@@ -4584,7 +4577,7 @@ const RecordsManagementPage: React.FC = () => {
                                     </div>
 
                                     {/* Column Headers */}
-                                    <div  className="responsive-grid" style={{
+                                    <div  className="report-row" style={{
                                       display: 'grid',
                                       gridTemplateColumns: '60px 80px 1fr 120px 100px 60px',
                                       gap: '8px',
@@ -4826,7 +4819,7 @@ const RecordsManagementPage: React.FC = () => {
                                                     return (
                                                       <React.Fragment key={`bifurcation-${productType}-${idx}`}>
                                                         {/* Main Opening Stock Entry - Highlighted Yellow if has Palti splits */}
-                                                        <div  className="responsive-grid" style={{
+                                                        <div  className="report-row" style={{
                                                           display: 'grid',
                                                           gridTemplateColumns: '60px 80px 1fr 120px 100px 60px',
                                                           gap: '8px',
@@ -4890,7 +4883,7 @@ const RecordsManagementPage: React.FC = () => {
                                                             overflow: 'hidden'
                                                           }}>
                                                             {splits.map((split: any, splitIdx: number) => (
-                                                              <div key={`split-${splitIdx}`}  className="responsive-grid" style={{
+                                                              <div key={`split-${splitIdx}`}  className="report-row" style={{
                                                                 display: 'grid',
                                                                 gridTemplateColumns: '60px 80px 1fr 120px 100px 60px',
                                                                 gap: '8px',
@@ -4918,7 +4911,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                                             {/* Total shortage row - Matching Red reference style */}
                                                             {totalShortage > 0 && (
-                                                              <div  className="responsive-grid" style={{
+                                                              <div  className="report-row" style={{
                                                                 display: 'grid',
                                                                 gridTemplateColumns: '60px 80px 1fr 120px 100px 60px',
                                                                 gap: '8px',
@@ -4950,7 +4943,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                             {/* Opening Stock */}
                                             {hasData && openingGroups[productType]?.length > 0 && (
-                                              <div  className="responsive-grid" style={{
+                                              <div  className="report-row" style={{
                                                 display: 'grid',
                                                 gridTemplateColumns: '60px 80px 1fr 120px 100px 60px',
                                                 gap: '8px',
@@ -4978,7 +4971,7 @@ const RecordsManagementPage: React.FC = () => {
                                                 }
                                               };
                                               return (
-                                                <div key={`${productType}-${idx}`}  className="responsive-grid" style={{
+                                                <div key={`${productType}-${idx}`}  className="report-row" style={{
                                                   display: 'grid',
                                                   gridTemplateColumns: '60px 80px 1fr 120px 100px 60px',
                                                   gap: '8px',
@@ -5005,7 +4998,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                             {/* Closing Stock */}
                                             {hasData && (
-                                              <div  className="responsive-grid" style={{
+                                              <div  className="report-row" style={{
                                                 display: 'grid',
                                                 gridTemplateColumns: '60px 80px 1fr 120px 100px 60px',
                                                 gap: '8px',
@@ -5068,7 +5061,7 @@ const RecordsManagementPage: React.FC = () => {
                                     </div>
 
                                     {/* Column Headers */}
-                                    <div  className="responsive-grid" style={{
+                                    <div  className="report-row" style={{
                                       display: 'grid',
                                       gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                       gap: '6px',
@@ -5178,7 +5171,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                               return (
                                                 <React.Fragment key={`bifurcation-${productType}-${idx}`}>
-                                                  <div  className="responsive-grid" style={{
+                                                  <div  className="report-row" style={{
                                                     display: 'grid',
                                                     gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                                     gap: '6px',
@@ -5242,7 +5235,7 @@ const RecordsManagementPage: React.FC = () => {
                                                       overflow: 'hidden'
                                                     }}>
                                                       {splits.map((split: any, splitIdx: number) => (
-                                                        <div key={`split-${splitIdx}`}  className="responsive-grid" style={{
+                                                        <div key={`split-${splitIdx}`}  className="report-row" style={{
                                                           display: 'grid',
                                                           gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                                           gap: '6px',
@@ -5270,7 +5263,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                                       {/* Total shortage row - Matching Red reference style */}
                                                       {totalShortage > 0 && (
-                                                        <div  className="responsive-grid" style={{
+                                                        <div  className="report-row" style={{
                                                           display: 'grid',
                                                           gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                                           gap: '6px',
@@ -5302,7 +5295,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                       {/* Opening Stock */}
                                       {hasData && openingGroups[productType]?.length > 0 && (
-                                        <div  className="responsive-grid" style={{
+                                        <div  className="report-row" style={{
                                           display: 'grid',
                                           gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                           gap: '6px',
@@ -5355,7 +5348,7 @@ const RecordsManagementPage: React.FC = () => {
                                           };
 
                                           return (
-                                            <div key={`${productType.toLowerCase().replace(/\s+/g, '-')}-prod-${idx}`}  className="responsive-grid" style={{
+                                            <div key={`${productType.toLowerCase().replace(/\s+/g, '-')}-prod-${idx}`}  className="report-row" style={{
                                               display: 'grid',
                                               gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                               gap: '6px',
@@ -5424,7 +5417,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                       {/* Closing Stock */}
                                       {hasData && (
-                                        <div  className="responsive-grid" style={{
+                                        <div  className="report-row" style={{
                                           display: 'grid',
                                           gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                           gap: '6px',
@@ -5500,7 +5493,7 @@ const RecordsManagementPage: React.FC = () => {
                                   </div>
 
                                   {/* Column Headers */}
-                                  <div  className="responsive-grid" style={{
+                                  <div  className="report-row" style={{
                                     display: 'grid',
                                     gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                     gap: '6px',
@@ -5602,7 +5595,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                             return (
                                               <React.Fragment key={`bifurcation-${productType}-${idx}`}>
-                                                <div  className="responsive-grid" style={{
+                                                <div  className="report-row" style={{
                                                   display: 'grid',
                                                   gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                                   gap: '6px',
@@ -5666,7 +5659,7 @@ const RecordsManagementPage: React.FC = () => {
                                                     overflow: 'hidden'
                                                   }}>
                                                     {splits.map((split: any, splitIdx: number) => (
-                                                      <div key={`split-${splitIdx}`}  className="responsive-grid" style={{
+                                                      <div key={`split-${splitIdx}`}  className="report-row" style={{
                                                         display: 'grid',
                                                         gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                                         gap: '6px',
@@ -5694,7 +5687,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                                     {/* Total shortage row - Matching Red reference style */}
                                                     {totalShortage > 0 && (
-                                                      <div  className="responsive-grid" style={{
+                                                      <div  className="report-row" style={{
                                                         display: 'grid',
                                                         gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                                         gap: '6px',
@@ -5726,7 +5719,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                     {/* Opening Stock */}
                                     {hasData && openingGroups[productType]?.length > 0 && (
-                                      <div  className="responsive-grid" style={{
+                                      <div  className="report-row" style={{
                                         display: 'grid',
                                         gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                         gap: '6px',
@@ -5778,7 +5771,7 @@ const RecordsManagementPage: React.FC = () => {
                                         };
 
                                         return (
-                                          <div key={`${productType.toLowerCase().replace(/\s+/g, '-')}-prod-${idx}`}  className="responsive-grid" style={{
+                                          <div key={`${productType.toLowerCase().replace(/\s+/g, '-')}-prod-${idx}`}  className="report-row" style={{
                                             display: 'grid',
                                             gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                             gap: '6px',
@@ -5815,7 +5808,7 @@ const RecordsManagementPage: React.FC = () => {
 
                                     {/* Closing Stock */}
                                     {hasData && (
-                                      <div  className="responsive-grid" style={{
+                                      <div  className="report-row" style={{
                                         display: 'grid',
                                         gridTemplateColumns: '50px 60px 1fr 100px 80px 50px',
                                         gap: '6px',

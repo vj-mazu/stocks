@@ -582,25 +582,25 @@ const AllottedSupervisors: React.FC = () => {
 
       // Fetch entries with multiple statuses to ensure they don't disappear after workflow progresses
       const [lotAllotmentResponse, physicalInspectionResponse, inventoryResponse, ownerFinancialResponse, managerFinancialResponse, finalReviewResponse, completedResponse] = await Promise.all([
-        axios.get(`${API_URL}/sample-entries/by-role?status=LOT_ALLOTMENT`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=LOT_ALLOTMENT&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=PHYSICAL_INSPECTION`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=PHYSICAL_INSPECTION&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=INVENTORY_ENTRY`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=INVENTORY_ENTRY&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=OWNER_FINANCIAL`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=OWNER_FINANCIAL&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=MANAGER_FINANCIAL`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=MANAGER_FINANCIAL&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=FINAL_REVIEW`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=FINAL_REVIEW&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=COMPLETED`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=COMPLETED&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         })
       ]);

@@ -7,6 +7,7 @@ const User = require('../models/User');
 const { Kunchinittu, Warehouse } = require('../models/Location');
 const Outturn = require('../models/Outturn');
 const { sequelize } = require('../config/database');
+const { atomic, savepoint } = require('../utils/transactional');
 
 const router = express.Router();
 
@@ -124,7 +125,7 @@ const calculateKunchinintuAverageRate = async (kunchinintuId) => {
 };
 
 // POST /api/purchase-rates - Create or update purchase rate (Manager/Admin only)
-router.post('/', auth, authorize('manager', 'admin'), async (req, res) => {
+router.post('/', auth, authorize('manager', 'admin'), atomic(async (req, res) => {
   try {
     const {
       arrivalId,
@@ -280,7 +281,7 @@ router.post('/', auth, authorize('manager', 'admin'), async (req, res) => {
     const totalAmount = baseRateAmount + hContribution + bAmount + lfAmount + egbAmount;
 
     // 8. Average Rate Calculation (per 75kg)
-    const averageRate = (totalAmount / actualNetWeight) * 75;
+    const averageRate = actualNetWeight > 0 ? (totalAmount / actualNetWeight) * 75 : 0;
 
     // Two-line horizontal formula (Perfect compact format matching user request)
     let line1Parts = [];
@@ -394,7 +395,7 @@ router.post('/', auth, authorize('manager', 'admin'), async (req, res) => {
     // ONLY if the rate is approved by admin
     try {
       if (arrival.toKunchinintuId && purchaseRate.status === 'approved') {
-        await calculateKunchinintuAverageRate(arrival.toKunchinintuId);
+        await savepoint(() => calculateKunchinintuAverageRate(arrival.toKunchinintuId));
       } else if (purchaseRate.status === 'pending') {
         console.log(`⏳ Rate is pending admin approval - kunchinittu average rate not calculated yet`);
       }
@@ -413,7 +414,7 @@ router.post('/', auth, authorize('manager', 'admin'), async (req, res) => {
     console.error('Request body:', req.body);
     res.status(500).json({ error: error.message || 'Failed to save purchase rate' });
   }
-});
+}));
 
 // GET /api/purchase-rates/pending-list - Get pending purchase rates for admin approval (Admin only)
 // IMPORTANT: This route must be defined BEFORE /:arrivalId to avoid matching 'pending-list' as arrivalId

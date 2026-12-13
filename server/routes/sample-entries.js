@@ -81,7 +81,7 @@ const computeFr2MissingFields = (vals) => {
   return missing;
 };
 
-const { auth: authenticateToken } = require('../middleware/auth');
+const { auth: authenticateToken, authorize } = require('../middleware/auth');
 const SampleEntryService = require('../services/SampleEntryService');
 const QualityParametersService = require('../services/QualityParametersService');
 const CookingReportService = require('../services/CookingReportService');
@@ -99,7 +99,9 @@ const SampleEntryAuditLog = require('../models/SampleEntryAuditLog');
 const PhysicalInspection = require('../models/PhysicalInspection');
 const User = require('../models/User');
 const { attachLoadingLotsHistories } = require('../utils/historyUtil');
-const { shouldCreateNewQualityAttempt, normalizeQualityEntryIntent } = require('../utils/qualityEntryIntent');
+const { checkPattiTotals } = require('../utils/pattiTotals');
+const { shouldCreateNewQualityAttempt, normalizeQualityEntryIntent, selectQualityFallbackSource, dropLonePairHalves, applyPartialQualityEdit } = require('../utils/qualityEntryIntent');
+const { atomic, lockSampleEntry, runMiddleware, savepoint } = require('../utils/transactional');
 const isConvertedLocationResample = (entry = {}) => (
   String(entry?.entryType || '').toUpperCase() === 'LOCATION_SAMPLE'
   && !!String(entry?.originalEntryType || '').trim()
@@ -251,6 +253,7 @@ const invalidateSampleEntryTabCaches = () => {
     'sample-entries/tabs/completed-lots',
     'sample-entries/tabs/sample-book',
     'sample-entries/tabs/rate-linking-approvals',
+    'sample-entries/tabs/manager-value-approvals',
     'sample-entries/by-role'
   ].forEach(invalidateCache);
 };
@@ -393,7 +396,7 @@ const isProvidedNumericValue = (rawVal, valueVal) => {
   const raw = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : '';
   if (raw !== '') return true;
   const num = Number(valueVal);
-  return Number.isFinite(num);
+  return Number.isFinite(num) && num > 0;
 };
 const isProvidedAlphaValue = (rawVal, valueVal) => {
   const raw = rawVal !== null && rawVal !== undefined ? String(rawVal).trim() : '';
@@ -833,7 +836,8 @@ router.get('/paddy-supervisors', authenticateToken, async (req, res) => {
 });
 
 // Staff-only: Move entry to QUALITY_CHECK without adding quality parameters
-router.post('/:id/send-to-quality', authenticateToken, async (req, res) => {
+router.post('/:id/send-to-quality', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const entryId = req.params.id;
 
@@ -970,7 +974,7 @@ router.post('/:id/send-to-quality', authenticateToken, async (req, res) => {
     console.error('Error sending to quality:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Create sample entry (Staff)
 router.post('/', authenticateToken, async (req, res) => {
@@ -1371,7 +1375,8 @@ router.get('/tabs/edit-approvals', authenticateToken, cacheMiddleware(15), async
       order: [
         ['entryDate', 'DESC'],
         ['createdAt', 'DESC']
-      ]
+      ],
+      limit: 500 // pending approvals list: never load an unbounded number of rows
     });
 
     const requestUserIds = Array.from(new Set(entries.flatMap((entry) => ([
@@ -1489,7 +1494,8 @@ router.get('/tabs/rate-linking-approvals', authenticateToken, cacheMiddleware(15
   }
 });
 
-router.post('/:id/rate-linking-decision', authenticateToken, async (req, res) => {
+router.post('/:id/rate-linking-decision', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const workflowRole = getWorkflowRole(req.user);
     if (!['admin', 'owner', 'md'].includes(workflowRole)) {
@@ -1614,9 +1620,10 @@ router.post('/:id/rate-linking-decision', authenticateToken, async (req, res) =>
     console.error('Error deciding rate linking approval:', error);
     return res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
-router.post('/:id/edit-approval-request', authenticateToken, async (req, res) => {
+router.post('/:id/edit-approval-request', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const workflowRole = getWorkflowRole(req.user);
     if (!['staff', 'physical_supervisor', 'paddy_supervisor'].includes(workflowRole)) {
@@ -1671,9 +1678,10 @@ router.post('/:id/edit-approval-request', authenticateToken, async (req, res) =>
     console.error('Error requesting edit approval:', error);
     return res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
-router.post('/:id/edit-approval-decision', authenticateToken, async (req, res) => {
+router.post('/:id/edit-approval-decision', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const workflowRole = getWorkflowRole(req.user);
     if (!['admin', 'manager', 'owner'].includes(workflowRole)) {
@@ -1719,9 +1727,10 @@ router.post('/:id/edit-approval-decision', authenticateToken, async (req, res) =
     console.error('Error deciding edit approval:', error);
     return res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
-router.post('/:id/manager-value-approval-decision', authenticateToken, async (req, res) => {
+router.post('/:id/manager-value-approval-decision', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const workflowRole = getWorkflowRole(req.user);
     if (!['admin', 'owner', 'md'].includes(workflowRole)) {
@@ -1824,6 +1833,7 @@ router.post('/:id/manager-value-approval-decision', authenticateToken, async (re
 
     if (pendingData.isFinalized) {
       try {
+        await savepoint(async () => {
         const entry = await SampleEntryService.getSampleEntryById(req.params.id);
         if (entry && ['FINAL_REPORT', 'LOT_SELECTION'].includes(entry.workflowStatus)) {
           await WorkflowEngine.transitionTo(
@@ -1834,6 +1844,7 @@ router.post('/:id/manager-value-approval-decision', authenticateToken, async (re
             { finalPriceSet: true }
           );
         }
+        });
       } catch (transitionError) {
         console.error('[MANAGER-VALUE-APPROVAL] Transition FAILED:', transitionError.message);
       }
@@ -1845,7 +1856,7 @@ router.post('/:id/manager-value-approval-decision', authenticateToken, async (re
     console.error('Error deciding manager value approval:', error);
     return res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // ─── Final Pass Lots (optimized for very large datasets) ───
 router.get('/tabs/final-pass-lots', authenticateToken, cacheMiddleware(15), async (req, res) => {
@@ -2205,7 +2216,9 @@ router.get('/tabs/completed-lots', authenticateToken, cacheMiddleware(30), async
 });
 
 // ─── Save Patti Record for a Completed Lot ───
-router.post('/:id/patti', authenticateToken, async (req, res) => {
+// Patti = money settlement. Only admin/manager (CEO->manager, MD->admin) may save it.
+router.post('/:id/patti', authenticateToken, authorize('admin', 'manager', 'owner'), atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const { id } = req.params;
     const {
@@ -2272,6 +2285,10 @@ router.post('/:id/patti', authenticateToken, async (req, res) => {
       lorryPackagings: lorryPackagings || {}
     };
 
+    // The money total is re-calculated here; never trust the browser's total.
+    const totalsError = checkPattiTotals(req.body);
+    if (totalsError) return res.status(400).json({ error: totalsError });
+
     // Save or update PattiRecord
     let patti = await PattiRecord.findOne({ where: { sampleEntryId: id } });
     if (pattiMode === 'party') {
@@ -2309,7 +2326,7 @@ router.post('/:id/patti', authenticateToken, async (req, res) => {
     console.error('Error saving patti record:', error);
     res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // ─── Sample Book (all entries from lot selection onwards) ───
 router.get('/tabs/sample-book', authenticateToken, cacheMiddleware(30), async (req, res) => {
@@ -2623,7 +2640,7 @@ router.get('/tabs/inward-cooking', authenticateToken, async (req, res) => {
 });
 
 // POST /sample-entries/inward-cooking/:inspectionId - Staff submits 100gms cooking
-router.post('/inward-cooking/:inspectionId', authenticateToken, async (req, res) => {
+router.post('/inward-cooking/:inspectionId', authenticateToken, atomic(async (req, res) => {
   try {
     const PhysicalInspection = require('../models/PhysicalInspection');
     const { inspectionId } = req.params;
@@ -2692,10 +2709,10 @@ router.post('/inward-cooking/:inspectionId', authenticateToken, async (req, res)
     console.error('Error submitting inward cooking report:', error);
     res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // POST /sample-entries/inward-cooking/:inspectionId/approve - Manager/CEO/Admin approves/rejects
-router.post('/inward-cooking/:inspectionId/approve', authenticateToken, async (req, res) => {
+router.post('/inward-cooking/:inspectionId/approve', authenticateToken, atomic(async (req, res) => {
   try {
     const userRole = String(getWorkflowRole(req.user) || req.user.role || '').toLowerCase();
     if (!['admin', 'owner', 'manager', 'ceo'].includes(userRole)) {
@@ -2743,10 +2760,10 @@ router.post('/inward-cooking/:inspectionId/approve', authenticateToken, async (r
     console.error('Error approving inward cooking report:', error);
     res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // POST /sample-entries/inward-cooking/:inspectionId/request-edit - Staff requests edit authorization
-router.post('/inward-cooking/:inspectionId/request-edit', authenticateToken, async (req, res) => {
+router.post('/inward-cooking/:inspectionId/request-edit', authenticateToken, atomic(async (req, res) => {
   try {
     const PhysicalInspection = require('../models/PhysicalInspection');
     const { inspectionId } = req.params;
@@ -2787,10 +2804,10 @@ router.post('/inward-cooking/:inspectionId/request-edit', authenticateToken, asy
     console.error('Error requesting inward cooking edit:', error);
     res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // POST /sample-entries/inward-cooking/:inspectionId/authorize-edit - Manager/Admin authorizes or rejects edit
-router.post('/inward-cooking/:inspectionId/authorize-edit', authenticateToken, async (req, res) => {
+router.post('/inward-cooking/:inspectionId/authorize-edit', authenticateToken, atomic(async (req, res) => {
   try {
     const userRole = String(getWorkflowRole(req.user) || req.user.role || '').toLowerCase();
     if (!['admin', 'owner', 'manager', 'ceo'].includes(userRole)) {
@@ -2842,7 +2859,7 @@ router.post('/inward-cooking/:inspectionId/authorize-edit', authenticateToken, a
     console.error('Error authorizing inward cooking edit:', error);
     res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 
 // Update sample entry
@@ -3064,16 +3081,18 @@ router.put('/:id', authenticateToken, async (req, res) => {
 });
 
 // Add quality parameters (Quality Supervisor)
-router.post('/:id/quality-parameters', authenticateToken, async (req, res) => {
-  try {
-    // Use multer to handle multipart/form-data (for photo upload)
-    const upload = FileUploadService.getUploadMiddleware();
-
-    upload.single('photo')(req, res, async (err) => {
-      if (err) {
-        return res.status(400).json({ error: err.message });
-      }
-
+router.post('/:id/quality-parameters', authenticateToken, async (req, res, next) => {
+  // Parse multipart/form-data (photo upload) BEFORE the DB transaction starts,
+  // so a slow upload never holds a database connection.
+  const uploadError = await runMiddleware(FileUploadService.getUploadMiddleware().single('photo'), req, res);
+  if (uploadError) {
+    return res.status(400).json({ error: uploadError.message });
+  }
+  return next();
+}, atomic(async (req, res) => {
+      // Everything below is ONE transaction. The sample entry row is locked, so a
+      // double click / second user waits here and then sees the fresh state.
+      await lockSampleEntry(req.params.id);
       try {
         // --- Authorization Check for Location Staff ---
         const userRole = getWorkflowRole(req.user);
@@ -3085,6 +3104,7 @@ router.post('/:id/quality-parameters', authenticateToken, async (req, res) => {
 
         await hydrateSampleEntryWorkflowState(sampleEntry);
 
+        dropLonePairHalves(req.body, sampleEntry.entryType);
         const isResampleCookingPrepOnlyRequest = parseBoolFlag(req.body.resampleCookingPrepOnly) === true;
 
         // Location staff can edit own LOCATION_SAMPLE entries OR assigned resample lots.
@@ -3210,9 +3230,16 @@ router.post('/:id/quality-parameters', authenticateToken, async (req, res) => {
 
         // When saving 100gms / prep only or editing attempt 1, preserve existingQuality fields from attempt 1
         const isPrepOr100gSave = is100gOnly || isValidResampleCookingPrepOnly || isValidPaddy100gThreeFieldOnly || isResampleCookingPrepOnlyRequest;
+        // 2nd sample never inherits the 1st sample's values (see selectQualityFallbackSource)
         const fallbackSource = {
           ...QUALITY_FIELD_NULL_DEFAULTS,
-          ...(isResampleAction ? (candidateSecondAttempt || existingSecondAttempt || existingQuality || qualityAttempts[0] || {}) : (existingQuality || {}))
+          ...selectQualityFallbackSource({
+            isResampleAction,
+            intent: req.body.qualityEntryIntent,
+            candidateSecondAttempt,
+            existingSecondAttempt,
+            existingQuality
+          })
         };
         const prevQ = fallbackSource;
 
@@ -3294,7 +3321,7 @@ router.post('/:id/quality-parameters', authenticateToken, async (req, res) => {
           updates.updatedAt = new Date();
           
           if (Object.keys(updates).length > 0) {
-            gpsUpdatePromise = sampleEntry.update(updates);
+            await sampleEntry.update(updates);
           }
         }
         // ----------------------------------------
@@ -3466,23 +3493,18 @@ router.post('/:id/quality-parameters', authenticateToken, async (req, res) => {
         console.error('Error adding quality parameters:', error);
         res.status(400).json({ error: error.message });
       }
-    });
-  } catch (error) {
-    console.error('Error setting up file upload:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Update quality parameters (Admin/Manager edit)
-router.put('/:id/quality-parameters', authenticateToken, async (req, res) => {
-  try {
-    const upload = FileUploadService.getUploadMiddleware();
-
-    upload.single('photo')(req, res, async (err) => {
-      if (err) {
-        return res.status(400).json({ error: err.message });
-      }
-
+router.put('/:id/quality-parameters', authenticateToken, async (req, res, next) => {
+  const uploadError = await runMiddleware(FileUploadService.getUploadMiddleware().single('photo'), req, res);
+  if (uploadError) {
+    return res.status(400).json({ error: uploadError.message });
+  }
+  return next();
+}, atomic(async (req, res) => {
+      // One transaction + row lock on the sample entry (see POST above).
+      await lockSampleEntry(req.params.id);
       try {
         const sampleEntryId = req.params.id;
 
@@ -3496,6 +3518,10 @@ router.put('/:id/quality-parameters', authenticateToken, async (req, res) => {
 
         await hydrateSampleEntryWorkflowState(sampleEntry);
 
+        if (parseBoolFlag(req.body.partialEdit) === true) {
+          applyPartialQualityEdit(req.body, await QualityParametersService.getQualityParametersBySampleEntry(sampleEntryId));
+        }
+        dropLonePairHalves(req.body, sampleEntry.entryType);
         const isResampleCookingPrepOnlyRequest = parseBoolFlag(req.body.resampleCookingPrepOnly) === true;
 
         // Location staff can edit own LOCATION_SAMPLE entries OR assigned resample lots.
@@ -3631,7 +3657,14 @@ router.put('/:id/quality-parameters', authenticateToken, async (req, res) => {
         const isPrepOr100gSave = isValidResampleCookingPrepOnly || isValidPaddy100gThreeFieldOnly || isResampleCookingPrepOnlyRequest;
         const fallbackSource = {
           ...QUALITY_FIELD_NULL_DEFAULTS,
-          ...(isResampleAction ? (candidateSecondAttempt || existingSecondAttempt || existing || qualityAttempts[0] || {}) : (existing || {}))
+          // 2nd sample never inherits the 1st sample's values (see selectQualityFallbackSource)
+          ...selectQualityFallbackSource({
+            isResampleAction,
+            intent: req.body.qualityEntryIntent,
+            candidateSecondAttempt,
+            existingSecondAttempt,
+            existingQuality: existing
+          })
         };
 
         // Prepare update data
@@ -3708,7 +3741,7 @@ router.put('/:id/quality-parameters', authenticateToken, async (req, res) => {
           }
           entryUpdates.updatedAt = new Date();
           if (Object.keys(entryUpdates).length > 0) {
-            gpsUpdatePromise = sampleEntry.update(entryUpdates);
+            await sampleEntry.update(entryUpdates);
           }
         }
         // ----------------------------------------
@@ -3754,15 +3787,11 @@ router.put('/:id/quality-parameters', authenticateToken, async (req, res) => {
         console.error('Error in quality parameters update logic:', innerError);
         res.status(400).json({ error: innerError.message });
       }
-    });
-  } catch (error) {
-    console.error('Error setting up file upload or updating quality parameters:', error);
-    res.status(500).json({ error: error.message });
-  }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Update physical inspection (Admin/Manager edit)
-router.put('/:id/physical-inspection/:inspectionId', authenticateToken, async (req, res) => {
+router.put('/:id/physical-inspection/:inspectionId', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const { inspectionId } = req.params;
 
@@ -3793,10 +3822,11 @@ router.put('/:id/physical-inspection/:inspectionId', authenticateToken, async (r
     console.error('Error updating physical inspection:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Approve a specific progressive stage of physical inspection
-router.post('/:id/physical-inspection/:inspectionId/approve-stage', authenticateToken, async (req, res) => {
+router.post('/:id/physical-inspection/:inspectionId/approve-stage', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const { id, inspectionId } = req.params;
     const { stage } = req.body;
@@ -3822,10 +3852,11 @@ router.post('/:id/physical-inspection/:inspectionId/approve-stage', authenticate
     console.error('Error approving progressive stage:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Hold a specific progressive stage of physical inspection
-router.post('/:id/physical-inspection/:inspectionId/hold-stage', authenticateToken, async (req, res) => {
+router.post('/:id/physical-inspection/:inspectionId/hold-stage', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const { id, inspectionId } = req.params;
     const { stage, holdDuration } = req.body;
@@ -3855,10 +3886,11 @@ router.post('/:id/physical-inspection/:inspectionId/hold-stage', authenticateTok
     console.error('Error holding progressive stage:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Reject a specific progressive stage of physical inspection (Admin/Manager/Quality Supervisor)
-router.post('/:id/physical-inspection/:inspectionId/reject-stage', authenticateToken, async (req, res) => {
+router.post('/:id/physical-inspection/:inspectionId/reject-stage', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const { id, inspectionId } = req.params;
     const { stage } = req.body;
@@ -3889,10 +3921,11 @@ router.post('/:id/physical-inspection/:inspectionId/reject-stage', authenticateT
     console.error('Error rejecting progressive stage:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Revert skip on a progressive stage (Admin/Manager/CEO)
-router.post('/:id/physical-inspection/:inspectionId/revert-skip-stage', authenticateToken, async (req, res) => {
+router.post('/:id/physical-inspection/:inspectionId/revert-skip-stage', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const { id, inspectionId } = req.params;
     const { stage } = req.body;
@@ -3924,7 +3957,7 @@ router.post('/:id/physical-inspection/:inspectionId/revert-skip-stage', authenti
     console.error('Error reverting skipped stage:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Update a specific progressive stage of physical inspection
 router.put('/:id/physical-inspection/:inspectionId/stage/:stageKey', authenticateToken, async (req, res) => {
@@ -4010,7 +4043,8 @@ router.put('/:id/physical-inspection/:inspectionId/stage/:stageKey', authenticat
   }
 });
 
-router.post('/:id/lot-selection', authenticateToken, async (req, res) => {
+router.post('/:id/lot-selection', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     let { decision, remarks } = req.body; // 'PASS_WITHOUT_COOKING', 'PASS_WITH_COOKING', 'FAIL'
     const entry = await SampleEntry.findByPk(req.params.id, {
@@ -4138,6 +4172,7 @@ router.post('/:id/lot-selection', authenticateToken, async (req, res) => {
     // Scenario 2: PASS_WITHOUT_COOKING goes to FINAL_REPORT, but if price exists, skip to LOT_ALLOTMENT
     if (nextStatus === 'FINAL_REPORT' || currentWorkflowStatus === 'FINAL_REPORT') {
       try {
+        await savepoint(async () => {
         const SampleEntryOffering = require('../models/SampleEntryOffering');
         const offering = await SampleEntryOffering.findOne({
           where: { sampleEntryId: req.params.id },
@@ -4156,6 +4191,7 @@ router.post('/:id/lot-selection', authenticateToken, async (req, res) => {
             { autoSkipFinalPassLots: true, resample: true }
           );
         }
+        });
       } catch (skipErr) {
         console.log(`[LOT-SELECTION] Auto-skip note: ${skipErr.message}`);
       }
@@ -4166,10 +4202,11 @@ router.post('/:id/lot-selection', authenticateToken, async (req, res) => {
     console.error('Error transitioning workflow:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Recheck endpoint (Admin/Manager)
-router.post('/:id/recheck', authenticateToken, async (req, res) => {
+router.post('/:id/recheck', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const { recheckType } = req.body; // 'quality', 'cooking', 'both'
     const workflowRole = getWorkflowRole(req.user);
@@ -4217,10 +4254,12 @@ router.post('/:id/recheck', authenticateToken, async (req, res) => {
     // Reset lot selection decision for quality/both rechecks so previous FAIL doesn't persist
     if (recheckType === 'quality' || recheckType === 'both') {
       try {
+        await savepoint(async () => {
         await SampleEntry.update(
           { lotSelectionDecision: null, lotSelectionAt: null },
           { where: { id: entry.id } }
         );
+        });
       } catch (lsError) {
         console.error('Non-critical error resetting lot selection during recheck:', lsError);
       }
@@ -4229,10 +4268,12 @@ router.post('/:id/recheck', authenticateToken, async (req, res) => {
     // 3. Reset parameters AFTER transition to provide "Fresh Form" for the NEXT attempt
     if (recheckType === 'quality' || recheckType === 'both') {
       try {
+        await savepoint(async () => {
         const qp = await QualityParameters.findOne({ where: { sampleEntryId: entry.id } });
         if (qp) {
           await QualityParametersService.resetQualityParameters(entry.id, req.user.userId);
         }
+        });
       } catch (qpError) {
         console.error('Non-critical error resetting quality parameters during recheck:', qpError);
       }
@@ -4240,6 +4281,7 @@ router.post('/:id/recheck', authenticateToken, async (req, res) => {
 
     if (recheckType === 'cooking' || recheckType === 'both') {
       try {
+        await savepoint(async () => {
         const CookingReport = require('../models/CookingReport');
         const CookingReportService = require('../services/CookingReportService');
         const cr = await CookingReport.findOne({ where: { sampleEntryId: entry.id } });
@@ -4265,6 +4307,7 @@ router.post('/:id/recheck', authenticateToken, async (req, res) => {
           };
           await CookingReportService.updateCookingReport(cr.id, freshCookingData, req.user.userId);
         }
+        });
       } catch (crError) {
         console.error('Non-critical error resetting cooking report during recheck:', crError);
       }
@@ -4276,10 +4319,11 @@ router.post('/:id/recheck', authenticateToken, async (req, res) => {
     console.error('Error initiating recheck:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Create cooking report (Owner/Admin)
-router.post('/:id/cooking-report', authenticateToken, async (req, res) => {
+router.post('/:id/cooking-report', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const workflowRole = getWorkflowRole(req.user);
     const reportData = {
@@ -4308,10 +4352,11 @@ router.post('/:id/cooking-report', authenticateToken, async (req, res) => {
     console.error('Error creating cooking report:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Update offering price (Owner/Admin/Manager)
-router.post('/:id/offering-price', authenticateToken, async (req, res) => {
+router.post('/:id/offering-price', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     if (!['admin', 'owner', 'manager'].includes(getWorkflowRole(req.user))) {
       return res.status(403).json({ error: 'Only admin, owner, or manager can update offering price' });
@@ -4329,10 +4374,11 @@ router.post('/:id/offering-price', authenticateToken, async (req, res) => {
     console.error('Error updating offering price:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Set final price (Admin sets toggles, Manager fills values)
-router.post('/:id/final-price', authenticateToken, async (req, res) => {
+router.post('/:id/final-price', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     console.log(`[FINAL-PRICE] ===== START =====`);
     console.log(`[FINAL-PRICE] Entry ID: ${req.params.id}`);
@@ -4440,6 +4486,7 @@ router.post('/:id/final-price', authenticateToken, async (req, res) => {
       // auto-apply the linked patti's sute and recalculate the sute net weight so the
       // stored data (In-Transit, Band Malal Book, reports) is correct.
       try {
+        await savepoint(async () => {
         const LorryTransitDetail = require('../models/LorryTransitDetail');
         const ltd = await LorryTransitDetail.findOne({ where: { physicalInspectionId: trip.id } });
         const hasSavedSute = ltd && ltd.sute !== null && ltd.sute !== undefined && String(ltd.sute).trim() !== '';
@@ -4454,6 +4501,7 @@ router.post('/:id/final-price', authenticateToken, async (req, res) => {
           }
           await ltd.update(updates);
         }
+        });
       } catch (ltdError) {
         console.warn('⚠️ Unable to auto-apply patti sute to transit detail:', ltdError.message);
       }
@@ -4532,6 +4580,7 @@ router.post('/:id/final-price', authenticateToken, async (req, res) => {
     // After updating the final price, ALWAYS check if we can transition to LOT_ALLOTMENT
     if (req.body.isFinalized && !isManagerRequest) {
       try {
+        await savepoint(async () => {
         const entry = await SampleEntryService.getSampleEntryById(req.params.id);
         console.log(`[FINAL-PRICE] Entry found: ${!!entry}, workflowStatus: ${entry ? entry.workflowStatus : 'N/A'}`);
 
@@ -4552,6 +4601,7 @@ router.post('/:id/final-price', authenticateToken, async (req, res) => {
         } else {
           console.log(`[FINAL-PRICE] ⚠️ Skipped transition - entry status is: ${entry ? entry.workflowStatus : 'NOT FOUND'}`);
         }
+        });
       } catch (transitionError) {
         console.error(`[FINAL-PRICE] ❌ Transition FAILED:`, transitionError.message);
       }
@@ -4567,10 +4617,11 @@ router.post('/:id/final-price', authenticateToken, async (req, res) => {
     console.error('[FINAL-PRICE] Stack:', error.stack);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Transition workflow status (Manager can move lot to next stage)
-router.post('/:id/transition', authenticateToken, async (req, res) => {
+router.post('/:id/transition', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const { toStatus } = req.body;
     if (!toStatus) {
@@ -4591,7 +4642,7 @@ router.post('/:id/transition', authenticateToken, async (req, res) => {
     console.error('[TRANSITION] Error:', error.message);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // offering-data-batch route moved above /:id to prevent route shadowing
 
@@ -4607,7 +4658,8 @@ router.get('/:id/offering-data', authenticateToken, async (req, res) => {
 });
 
 // Create lot allotment (Manager)
-router.post('/:id/lot-allotment', authenticateToken, async (req, res) => {
+router.post('/:id/lot-allotment', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     // Server-side enforcement: block supervisor assignment if manager fields are still missing
     const entry = await SampleEntryService.getSampleEntryById(req.params.id);
@@ -4642,10 +4694,11 @@ router.post('/:id/lot-allotment', authenticateToken, async (req, res) => {
     console.error('Error creating lot allotment:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Update lot allotment (Manager - for reassigning supervisor)
-router.put('/:id/lot-allotment', authenticateToken, async (req, res) => {
+router.put('/:id/lot-allotment', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const sampleEntryId = req.params.id;
     const { physicalSupervisorId } = req.body;
@@ -4673,10 +4726,11 @@ router.put('/:id/lot-allotment', authenticateToken, async (req, res) => {
     console.error('Error updating lot allotment:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Complete loading lot manually (Manager / Admin)
-router.post('/:id/complete-loading', authenticateToken, async (req, res) => {
+router.post('/:id/complete-loading', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const sampleEntryId = req.params.id;
 
@@ -4755,10 +4809,11 @@ router.post('/:id/complete-loading', authenticateToken, async (req, res) => {
     console.error('Error completing lot:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Close lot (Manager - when party doesn't send all bags)
-router.post('/:id/close-lot', authenticateToken, async (req, res) => {
+router.post('/:id/close-lot', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const sampleEntryId = req.params.id;
     const { reason } = req.body;
@@ -4824,10 +4879,11 @@ router.post('/:id/close-lot', authenticateToken, async (req, res) => {
     console.error('Error closing lot:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Resume lot (Manager/Admin)
-router.post('/:id/resume-lot', authenticateToken, async (req, res) => {
+router.post('/:id/resume-lot', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const sampleEntryId = req.params.id;
 
@@ -4883,10 +4939,11 @@ router.post('/:id/resume-lot', authenticateToken, async (req, res) => {
     console.error('Error resuming lot:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Cancel lot (Admin/Manager)
-router.post('/:id/cancel', authenticateToken, async (req, res) => {
+router.post('/:id/cancel', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const { remarks, decision } = req.body;
     const SampleEntry = require('../models/SampleEntry');
@@ -4921,7 +4978,7 @@ router.post('/:id/cancel', authenticateToken, async (req, res) => {
     console.error('Error cancelling lot:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 // Create physical inspection (Physical Supervisor)
 router.post('/:id/physical-inspection', authenticateToken, async (req, res) => {
   try {
@@ -5052,7 +5109,8 @@ router.post('/:id/inspection-images', authenticateToken, async (req, res) => {
 });
 
 // Reject a specific trip/physical inspection (Admin/Manager/Quality Supervisor)
-router.delete('/:id/physical-inspection/:inspectionId', authenticateToken, async (req, res) => {
+router.delete('/:id/physical-inspection/:inspectionId', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const PhysicalInspection = require('../models/PhysicalInspection');
     const AuditService = require('../services/AuditService');
@@ -5121,10 +5179,11 @@ router.delete('/:id/physical-inspection/:inspectionId', authenticateToken, async
     console.error('Error rejecting trip:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Create inventory data (Inventory Staff)
-router.post('/:id/inventory-data', authenticateToken, async (req, res) => {
+router.post('/:id/inventory-data', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const inventoryData = {
       ...req.body,
@@ -5142,10 +5201,11 @@ router.post('/:id/inventory-data', authenticateToken, async (req, res) => {
     console.error('Error creating inventory data:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Create financial calculation (Owner/Admin)
-router.post('/:id/financial-calculation', authenticateToken, async (req, res) => {
+router.post('/:id/financial-calculation', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const calculationData = {
       ...req.body,
@@ -5163,10 +5223,11 @@ router.post('/:id/financial-calculation', authenticateToken, async (req, res) =>
     console.error('Error creating financial calculation:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Create manager financial calculation (Manager)
-router.post('/:id/manager-financial-calculation', authenticateToken, async (req, res) => {
+router.post('/:id/manager-financial-calculation', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const calculationData = {
       ...req.body,
@@ -5184,10 +5245,11 @@ router.post('/:id/manager-financial-calculation', authenticateToken, async (req,
     console.error('Error creating manager financial calculation:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Complete workflow (Final Review -> Completed) + Auto-create Arrival records
-router.post('/:id/complete', authenticateToken, async (req, res) => {
+router.post('/:id/complete', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     // CHECK: Get inspection progress to see if all bags are inspected
     const progress = await PhysicalInspectionService.getInspectionProgress(req.params.id);
@@ -5214,6 +5276,7 @@ router.post('/:id/complete', authenticateToken, async (req, res) => {
     // This ensures data flows into kunchinittu ledger, outturn stock, paddy stock
     // ═══════════════════════════════════════════════════════════════════════
     try {
+      await savepoint(async () => {
       const SampleEntry = require('../models/SampleEntry');
       const LotAllotment = require('../models/LotAllotment');
       const PhysicalInspection = require('../models/PhysicalInspection');
@@ -5257,16 +5320,8 @@ router.post('/:id/complete', authenticateToken, async (req, res) => {
           const invData = inspection.inventoryData;
           if (!invData) continue; // Skip inspections without inventory data
 
-          // Generate SL No for each arrival
-          const lastArrival = await Arrival.findOne({
-            order: [['createdAt', 'DESC']],
-            attributes: ['slNo']
-          });
-          let slNo = 'A01';
-          if (lastArrival && lastArrival.slNo) {
-            const lastNumber = parseInt(lastArrival.slNo.substring(1));
-            slNo = `A${(lastNumber + 1).toString().padStart(2, '0')}`;
-          }
+          // Generate SL No for each arrival (DB sequence: never repeats, safe under concurrency)
+          const slNo = await require('../utils/arrivalSlNo').nextArrivalSlNo();
 
           // Determine movementType and destination based on inventoryData.location
           let movementType = 'purchase';
@@ -5347,6 +5402,7 @@ router.post('/:id/complete', authenticateToken, async (req, res) => {
 
         console.log(`✅ Workflow COMPLETED: ${arrivalsCreated} arrival(s) auto-created for sample entry ${sampleEntry.id}`);
       }
+      });
     } catch (arrivalError) {
       // Log but don't fail the completion — arrival creation is secondary
       console.error('⚠️ Error auto-creating arrivals (workflow still completed):', arrivalError);
@@ -5357,7 +5413,7 @@ router.post('/:id/complete', authenticateToken, async (req, res) => {
     console.error('Error completing sample entry:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // Get sample entry ledger
 router.get('/ledger/all', authenticateToken, async (req, res) => {
@@ -5401,7 +5457,7 @@ router.get('/:id/inspection-progress', authenticateToken, async (req, res) => {
 });
 
 // Save or update Lorry Freight Payment for a physical inspection trip
-router.post('/inspections/:inspectionId/lorry-freight', authenticateToken, async (req, res) => {
+router.post('/inspections/:inspectionId/lorry-freight', authenticateToken, atomic(async (req, res) => {
   try {
     const { inspectionId } = req.params;
     const {
@@ -5447,7 +5503,7 @@ router.post('/inspections/:inspectionId/lorry-freight', authenticateToken, async
       loadedDate: loadedDate || inspection.inspectionDate,
       createdDate: createdDate || new Date().toISOString(),
       remarks: remarks || '',
-      savedByUserId: req.user.id,
+      savedByUserId: req.user.userId,
       savedByUsername: req.user.username,
       savedAt: new Date().toISOString()
     };
@@ -5459,12 +5515,13 @@ router.post('/inspections/:inspectionId/lorry-freight', authenticateToken, async
     console.error('Error saving lorry freight:', error);
     res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 // ——— Final Rate 2 Save Endpoint ———
 // Saves/updates Final Rate 2 for a sample entry (used when closing a lot).
 // Admin/Owner: applies values directly.
 // Manager: submits values for admin approval (mirrors the Final Rate 1 flow).
-router.post('/:id/final-rate-2', authenticateToken, async (req, res) => {
+router.post('/:id/final-rate-2', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const sampleEntryId = req.params.id;
     const {
@@ -5595,7 +5652,7 @@ router.post('/:id/final-rate-2', authenticateToken, async (req, res) => {
     console.error('Error saving Final Rate 2:', error);
     res.status(400).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 // ——— Final Rate 2 Approvals List ———
 // Lists entries with pending Final Rate 2 manager submissions (admin/owner only).
@@ -5658,7 +5715,8 @@ router.get('/tabs/manager-value-approvals-2', authenticateToken, async (req, res
 // Admin/Owner approves or rejects a pending Final Rate 2 submission.
 // Approve: applies the pending FR2 values to the real *_2 fields.
 // Reject: drops the request without applying anything.
-router.post('/:id/final-rate-2-approval-decision', authenticateToken, async (req, res) => {
+router.post('/:id/final-rate-2-approval-decision', authenticateToken, atomic(async (req, res) => {
+  await lockSampleEntry(req.params.id);
   try {
     const workflowRole = getWorkflowRole(req.user);
     if (!['admin', 'owner', 'md'].includes(workflowRole)) {
@@ -5769,6 +5827,6 @@ router.post('/:id/final-rate-2-approval-decision', authenticateToken, async (req
     console.error('Error deciding Final Rate 2 approval:', error);
     return res.status(500).json({ error: error.message });
   }
-});
+}, { afterCommit: invalidateSampleEntryTabCaches }));
 
 module.exports = router;

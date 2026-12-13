@@ -7,8 +7,13 @@ export default defineConfig({
         port: 3000,
         open: true,
         proxy: {
+            // API_TARGET lets tests point the web app at a server running on a test database
             '/api': {
-                target: 'http://localhost:5000',
+                target: process.env.API_TARGET || 'http://localhost:5000',
+                changeOrigin: true,
+            },
+            '/uploads': {
+                target: process.env.API_TARGET || 'http://localhost:5000',
                 changeOrigin: true,
             }
         }

@@ -74,7 +74,8 @@ app.use(compression({
 }));
 
 // Security middleware
-app.use(helmet());
+// crossOriginResourcePolicy 'cross-origin' lets the web app (different domain) show uploaded photos.
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
 // CORS Configuration - Support multiple origins
 const allowedOrigins = [
@@ -118,8 +119,24 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization', 'Cache-Control', 'Pragma']
 }));
 
-// Rate limiting - General API protection
+// Behind a hosting proxy (Render) read the real client address, not the proxy's.
+if (process.env.RENDER || process.env.TRUST_PROXY) app.set('trust proxy', 1);
+
+// Rate limiting - General API protection.
+// Counted per logged-in user, so one busy office (one shared internet address) does not use up
+// everybody's allowance. Requests without a valid token are counted per address.
+const limiterKey = (req) => {
+  const token = (req.headers.authorization || '').split(' ')[1];
+  if (token) {
+    try {
+      const user = require('jsonwebtoken').verify(token, process.env.JWT_SECRET);
+      return `user:${user.userId}`;
+    } catch (_) { /* bad or expired token: fall back to the address */ }
+  }
+  return req.ip;
+};
 const limiter = rateLimit({
+  keyGenerator: limiterKey,
   windowMs: 15 * 60 * 1000, // 15 minutes
   max: 5000, // 5000 in both development & production to support polling across multiple tabs/users
   message: { error: 'Too many requests. Please try again later.' },
@@ -131,7 +148,8 @@ app.use(limiter);
 // Strict rate limiter for auth endpoints (prevent brute force)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 1000, // Safe threshold to prevent brute force while avoiding testing lockouts
+  max: Number(process.env.LOGIN_RATE_LIMIT || 20), // failed attempts per IP per 15 minutes
+  skipSuccessfulRequests: true, // only failed logins count
   message: { error: 'Too many login attempts. Please try again after 15 minutes.' },
   standardHeaders: true,
   legacyHeaders: false
@@ -149,6 +167,24 @@ app.use(sanitizeRequest);
 // Structured request logging — logs every HTTP request with timing
 const logger = require('./utils/logger');
 app.use(logger.requestLogger);
+
+// Production: no internal error text in replies
+app.use(require('./middleware/hideServerErrors').hideServerErrors);
+
+// Block double-clicks / retries of the same save while it is still running
+const { duplicateRequestGuard } = require('./middleware/duplicateRequestGuard');
+app.use('/api', duplicateRequestGuard);
+
+// Uploaded photos (sample entries, inspections). Stored under <project>/uploads.
+// NOTE: on Render the local disk is wiped on every deploy. For production set
+// STORAGE_BUCKET etc. (see services/objectStorage.js) to keep photos permanently.
+const uploadsDir = require('path').join(__dirname, '..', 'uploads');
+app.use(
+  ['/uploads', '/api/uploads'],
+  express.static(uploadsDir, { maxAge: '7d' }),
+  require('./services/objectStorage').serveFromStorage,
+  (req, res) => res.status(404).json({ error: 'File not found' })
+);
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -190,7 +226,11 @@ app.use('/api/unified-varieties', unifiedVarietiesRoutes);
 app.use('/api/weight-bridges', weightBridgesRoutes);
 app.use('/api/sample-entries', sampleEntriesRoutes);
 app.use('/api/approvals', approvalsRoutes);
-app.use('/api/emergency', emergencyMigrateRoutes);
+// /api/emergency (one-time schema repair) is intentionally NOT mounted any more.
+// Schema changes must go through migrations. Enable only for a one-off repair:
+if (process.env.ENABLE_EMERGENCY_MIGRATE === 'true') {
+  app.use('/api/emergency', emergencyMigrateRoutes);
+}
 
 
 const { execFile } = require('child_process');
@@ -199,6 +239,10 @@ const { auth, authorize } = require('./middleware/auth');
 
 // Seeding route — requires admin JWT authentication (no hardcoded keys)
 app.get('/api/admin/seed-render', auth, authorize('admin'), (req, res) => {
+  // Never insert 25,000 fake records into a production database.
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_REMOTE_SEED !== 'true') {
+    return res.status(404).json({ error: 'Route not found' });
+  }
   console.log(`🌱 Remote seeding triggered by admin: ${req.user.username}`);
   const seederPath = path.join(__dirname, 'seeders', 'render-lightweight-seeder.js');
 
@@ -223,24 +267,19 @@ const { cacheMiddleware, getCacheStats } = require('./middleware/cache');
 
 app.get('/api/health', cacheMiddleware(30), async (req, res) => {
   try {
-    // Test database connection
-    await sequelize.authenticate();
-
-    // Check if tables exist
-    const tables = await sequelize.getQueryInterface().showAllTables();
+    // Cheap DB ping (listing all tables on every health check was heavy)
+    await sequelize.query('SELECT 1');
 
     res.json({
       status: 'OK',
       message: 'Mother India Stock Management Server is running',
-      database: 'Connected',
-      tables: tables.length,
-      cache: getCacheStats()
+      database: 'Connected'
     });
   } catch (error) {
+    console.error('Health check failed:', error.message);
     res.status(500).json({
       status: 'ERROR',
-      message: 'Database connection failed',
-      error: error.message
+      message: 'Database connection failed'
     });
   }
 });
@@ -307,15 +346,21 @@ const startServer = async () => {
       const [existingAdmin] = await sequelize.query(`
         SELECT id, username FROM users WHERE LOWER(username) = 'admin' LIMIT 1;
       `);
-      if (!existingAdmin || existingAdmin.length === 0) {
-        const hashedPassword = await bcrypt.hash('admin123', 10);
+      // First admin: in production the password MUST come from INITIAL_ADMIN_PASSWORD.
+      // The well-known 'admin123' is only allowed outside production.
+      const initialAdminPassword = process.env.INITIAL_ADMIN_PASSWORD
+        || (process.env.NODE_ENV === 'production' ? null : 'admin123');
+      if ((!existingAdmin || existingAdmin.length === 0) && !initialAdminPassword) {
+        console.warn('⚠️ No admin user exists. Set INITIAL_ADMIN_PASSWORD and restart to create one.');
+      } else if (!existingAdmin || existingAdmin.length === 0) {
+        const hashedPassword = await bcrypt.hash(initialAdminPassword, 10);
         await sequelize.query(`
           INSERT INTO users (username, password, role, "isActive", "createdAt", "updatedAt")
           VALUES ('admin', :password, 'admin', true, NOW(), NOW());
         `, {
           replacements: { password: hashedPassword }
         });
-        console.log('✅ Default admin user created (username: admin / password: admin123).');
+        console.log('✅ Initial admin user created (username: admin). Change the password after first login.');
       }
     } catch (userErr) {
       console.warn('⚠️ Users table verification warning:', userErr.message);
@@ -2130,7 +2175,21 @@ const startServer = async () => {
         console.log('⚠️ Migration 156 warning:', error.message);
       }
 
+      // Migration 159: drop duplicate indexes (only where an identical twin exists)
+      try {
+        await require('./migrations/159_drop_duplicate_indexes').up();
+      } catch (error) {
+        console.log('⚠️ Migration 159 warning:', error.message);
+      }
+
     // Default warehouses removed - users should create their own warehouses
+
+    // Arrival SL No sequence (prevents duplicate serial numbers)
+    try {
+      await require('./utils/arrivalSlNo').ensureArrivalSlNoSequence();
+    } catch (error) {
+      console.log('⚠️ Arrival SL No sequence warning:', error.message);
+    }
 
     // Create default users if they don't exist
     try {

@@ -1,7 +1,7 @@
 const express = require('express');
 const bcrypt = require('bcryptjs');
 const { Op, fn, col, where: sqlWhere } = require('sequelize');
-const { auth, authorize } = require('../middleware/auth');
+const { auth, authorize, invalidateUserCache } = require('../middleware/auth');
 const {
   User,
   SampleEntry,
@@ -20,6 +20,18 @@ const {
 } = require('../models');
 
 const router = express.Router();
+
+// After any change to a user (role, status, credentials, delete), drop their cached
+// profile so the change applies on their very next request.
+router.use('/users/:id', (req, res, next) => {
+  if (req.method !== 'GET') {
+    res.on('finish', () => {
+      invalidateUserCache(Number(req.params.id));
+      invalidateUserCache(String(req.params.id));
+    });
+  }
+  next();
+});
 
 /**
  * Helper to check if a user has recorded any data in any of the system tables.

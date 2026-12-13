@@ -1,3 +1,4 @@
+const { savepoint } = require('../utils/transactional');
 const QualityParametersRepository = require('../repositories/QualityParametersRepository');
 const ValidationService = require('../services/ValidationService');
 const AuditService = require('../services/AuditService');
@@ -106,6 +107,20 @@ const buildQualityAttemptSnapshot = (quality = {}) => {
   };
 };
 
+// A Yes/No switched to "No" empties its value in the saved record. The merge below keeps
+// old values when the new one is empty, so these must be cleared in the history on purpose.
+const clearSwitchedOffValues = (merged, snapshot) => {
+  const empty = (v) => v === null || v === undefined || String(v).trim() === '' || Number(v) === 0;
+  if (snapshot.smellHas === false) merged.smellType = '';
+  for (const key of ['dryMoisture', 'mixS', 'mixL', 'wbR', 'wbBk', 'wbT', 'paddyWb']) {
+    if (empty(snapshot[key]) && empty(snapshot[`${key}Raw`])) {
+      merged[key] = snapshot[key];
+      merged[`${key}Raw`] = '';
+    }
+  }
+  return merged;
+};
+
 const mergeQualityAttemptSnapshot = (existingAttempt = {}, updatedSnapshot = {}) => {
   const merged = { ...existingAttempt };
   for (const [key, val] of Object.entries(updatedSnapshot)) {
@@ -126,7 +141,7 @@ const mergeQualityAttemptSnapshot = (existingAttempt = {}, updatedSnapshot = {})
   if (!merged.reportedBy && updatedSnapshot.reportedBy) {
     merged.reportedBy = updatedSnapshot.reportedBy;
   }
-  return merged;
+  return clearSwitchedOffValues(merged, updatedSnapshot);
 };
 
 const syncQualityAttemptSnapshots = async (sampleEntryId, currentQualityBeforeUpdate, updatedQuality, isNewAttempt = false, collapseToSingleAttempt = false) => {
@@ -333,45 +348,12 @@ class QualityParametersService {
           );
           transitioned = true;
         } else if (workflowStatus === 'QUALITY_CHECK') {
-          // Auto-transition logic for rechecks
-          try {
-            const SampleEntryAuditLog = require('../models/SampleEntryAuditLog');
-            const transitions = await SampleEntryAuditLog.findAll({
-              where: {
-                tableName: 'sample_entries',
-                actionType: 'WORKFLOW_TRANSITION',
-                recordId: qualityData.sampleEntryId
-              },
-              order: [['createdAt', 'DESC']],
-              limit: 50,
-              raw: true
-            });
-
-            const latestRecheck = transitions.find(log => log?.metadata?.recheckRequested === true);
-             
-            if (latestRecheck?.metadata?.recheckType === 'both') {
-              console.log(`[QUALITY] Auto-transitioning 'BOTH' recheck lot ${sampleEntry.id} to COOKING_REPORT`);
-              await WorkflowEngine.transitionTo(
-                qualityData.sampleEntryId,
-                'COOKING_REPORT',
-                userId,
-                userRole,
-                { recheckType: 'both', qualityParametersId: quality.id, autoTransitionFromBoth: true }
-              );
-              transitioned = true;
-            } else if (latestRecheck?.metadata?.recheckType === 'quality' || latestRecheck?.metadata?.recheckType === 'standard_recheck') {
-              console.log(`[QUALITY] Auto-transitioning 'QUALITY' recheck lot ${qualityData.sampleEntryId} from QUALITY_CHECK to LOT_SELECTION`);
-              await WorkflowEngine.transitionTo(
-                qualityData.sampleEntryId,
-                'LOT_SELECTION',
-                userId,
-                userRole
-              );
-              transitioned = true;
-            }
-          } catch (auditErr) {
-            console.log(`[QUALITY] Skipping auto-transition: ${auditErr.message}`);
-          }
+          transitioned = await this._autoTransitionRecheckAfterQuality(
+            qualityData.sampleEntryId,
+            quality.id,
+            userId,
+            userRole
+          );
         }
 
         if (!transitioned && shouldMoveResampleToLotSelection(sampleEntry) && ['QUALITY_CHECK', 'FINAL_REPORT', 'LOT_ALLOTMENT', 'STAFF_ENTRY'].includes(workflowStatus)) {
@@ -478,6 +460,7 @@ class QualityParametersService {
       // If upgrading from 100g to full quality (is100Grams=false), transition workflow
       if (userRole) {
         try {
+          await savepoint(async () => {
           const sampleEntry = await SampleEntryRepository.findById(updates.sampleEntryId);
           await hydrateSampleEntryWorkflowState(sampleEntry);
           const workflowStatus = String(sampleEntry?.workflowStatus || '').toUpperCase();
@@ -510,7 +493,15 @@ class QualityParametersService {
             } else {
               console.log(`[QUALITY] Resample quality already logged for ${updates.sampleEntryId}, skipping redundant transition`);
             }
+          } else if (sampleEntry && !shouldAutoFailPostUpdate && workflowStatus === 'QUALITY_CHECK') {
+            await this._autoTransitionRecheckAfterQuality(
+              updates.sampleEntryId,
+              updated.id,
+              userId,
+              userRole
+            );
           }
+          });
         } catch (weErr) {
           console.log(`[QUALITY] WE transition failed: ${weErr.message}`);
         }
@@ -521,6 +512,48 @@ class QualityParametersService {
       console.error('Error updating quality parameters:', error);
       throw error;
     }
+  }
+
+  async _autoTransitionRecheckAfterQuality(sampleEntryId, qualityParametersId, userId, userRole) {
+    try {
+      const handled = await savepoint(async () => {
+      const SampleEntryAuditLog = require('../models/SampleEntryAuditLog');
+      const transitions = await SampleEntryAuditLog.findAll({
+        where: {
+          tableName: 'sample_entries',
+          actionType: 'WORKFLOW_TRANSITION',
+          recordId: sampleEntryId
+        },
+        order: [['createdAt', 'DESC']],
+        limit: 50,
+        raw: true
+      });
+      const latestRecheck = transitions.find(log => log?.metadata?.recheckRequested === true);
+      if (latestRecheck?.metadata?.recheckType === 'both') {
+        await WorkflowEngine.transitionTo(
+          sampleEntryId,
+          'COOKING_REPORT',
+          userId,
+          userRole,
+          { recheckType: 'both', qualityParametersId, autoTransitionFromBoth: true }
+        );
+        return true;
+      }
+      if (latestRecheck?.metadata?.recheckType === 'quality' || latestRecheck?.metadata?.recheckType === 'standard_recheck') {
+        await WorkflowEngine.transitionTo(
+          sampleEntryId,
+          'LOT_SELECTION',
+          userId,
+          userRole
+        );
+        return true;
+      }
+      });
+      if (handled) return true;
+    } catch (auditErr) {
+      console.log(`[QUALITY] Skipping auto-transition: ${auditErr.message}`);
+    }
+    return false;
   }
 }
 

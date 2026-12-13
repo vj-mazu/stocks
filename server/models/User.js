@@ -26,7 +26,8 @@ const User = sequelize.define('User', {
   },
   staffType: {
     type: DataTypes.ENUM('mill', 'location'),
-    allowNull: true
+    allowNull: true,
+    field: 'staff_type'
   },
   subRole: {
     type: DataTypes.STRING(50),

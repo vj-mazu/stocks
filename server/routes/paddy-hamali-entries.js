@@ -134,19 +134,20 @@ router.post('/batch', auth, async (req, res) => {
         };
       }
 
+      const entryAmount = Number.parseFloat(entry.amount) || 0;
       // Categorize by work type
       if (entry.workType === 'Loading') {
         groupedEntries[arrivalId].hasLoadingHamali = true;
-        groupedEntries[arrivalId].loadingTotal += entry.amount;
+        groupedEntries[arrivalId].loadingTotal += entryAmount;
       } else if (entry.workType === 'Unloading') {
         groupedEntries[arrivalId].hasUnloadingHamali = true;
-        groupedEntries[arrivalId].unloadingTotal += entry.amount;
+        groupedEntries[arrivalId].unloadingTotal += entryAmount;
       } else if (entry.workType === 'Loose Tumbiddu') {
         groupedEntries[arrivalId].hasLooseTumbiddu = true;
-        groupedEntries[arrivalId].looseTotal += entry.amount;
+        groupedEntries[arrivalId].looseTotal += entryAmount;
       }
 
-      groupedEntries[arrivalId].grandTotal += entry.amount;
+      groupedEntries[arrivalId].grandTotal += entryAmount;
       groupedEntries[arrivalId].entries.push(entry);
     });
 

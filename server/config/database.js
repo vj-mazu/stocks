@@ -1,4 +1,8 @@
 const { Sequelize } = require('sequelize');
+const { installTransactionalSupport, patchNestedTransactions } = require('../utils/transactional');
+
+// Request-scoped transactions for atomic() routes (must run before the instance is created)
+installTransactionalSupport(Sequelize);
 const dns = require('dns');
 const net = require('net');
 
@@ -58,10 +62,10 @@ const sequelize = dbUrl
     logging: process.env.NODE_ENV === 'development' ? console.log : false,
     minifyAliases: true,
      dialectOptions: {
-       ssl: {
-         require: true,
-         rejectUnauthorized: false
-       },
+       // Set DB_SSL_CA (the provider's CA certificate text) to verify the server.
+       ssl: process.env.DB_SSL_CA
+         ? { require: true, rejectUnauthorized: true, ca: process.env.DB_SSL_CA.replace(/\\n/g, '\n') }
+         : { require: true, rejectUnauthorized: false },
        keepAlive: true,
        statement_timeout: 30000,
        query_timeout: 25000,
@@ -145,5 +149,9 @@ const sequelize = dbUrl
       ]
     }
   });
+
+patchNestedTransactions(sequelize);
+// Stop startup scripts from re-creating known duplicate indexes (see utils/duplicateIndexes.js)
+require('../utils/duplicateIndexes').guardIndexCreation(sequelize);
 
 module.exports = { sequelize };

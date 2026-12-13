@@ -168,12 +168,14 @@ stocks-main/
 │   ├── models/                 # Sequelize Data Models (SampleEntry, Arrival, etc.)
 │   ├── repositories/           # Data access repository layer
 │   ├── routes/                 # Express API endpoints
-│   ├── seeders/                # Default seeders (Users, Warehouses, Hamali)
+│   ├── seeders/                # Default seeders (Users, Hamali)
 │   ├── services/               # Core business logic services
 │   ├── utils/                  # Audit loggers, role resolvers, pagination
-│   ├── validators/             # Request payload validators
 │   ├── index.js                # Server entry point
 │   └── package.json
+│
+├── tests/                      # Playwright end-to-end tests
+├── docs/                       # Change notes, reviews and guides
 │
 ├── Dockerfile                  # Container build instructions
 ├── docker-compose.yml          # Multi-container local deployment
@@ -270,6 +272,19 @@ The application implements granular, permission-gated access across operational 
 ---
 
 ## 🧹 Clean-Up & Maintenance
+
+### Keeping the project clean
+
+| What | Where it goes |
+| :--- | :--- |
+| App code | `client/src/`, `server/` |
+| Database changes | `server/migrations/` |
+| Tests | `tests/` (browser), `server/__tests__/` (server) |
+| Notes, reports, guides | `docs/` |
+| Scripts the app or `npm` needs | `server/scripts/` |
+| Temporary debug scripts, dumps, logs | `scratch/` (ignored by git), delete when done |
+
+Do not add loose files to the project root, `server/` or `client/`. Remove code that nothing imports instead of keeping a second copy.
 
 To keep the repository fast, clean, and production-ready:
 * Unwanted temporary search scripts, ad-hoc dump logs, and `.graphify*` index caches are strictly ignored in `.gitignore`.

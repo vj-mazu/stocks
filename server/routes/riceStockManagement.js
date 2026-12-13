@@ -50,8 +50,9 @@ router.get('/movements', auth, async (req, res) => {
 
         // 1. Month-wise filtering
         if (year && month) {
+            const y = parseInt(year), m = parseInt(month);
             const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-            const endDate = new Date(parseInt(year), parseInt(month), 0).toISOString().split('T')[0];
+            const endDate = `${year}-${String(month).padStart(2, '0')}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`;
             dateConditions.push({
                 [Op.gte]: startDate,
                 [Op.lte]: endDate
@@ -91,7 +92,9 @@ router.get('/movements', auth, async (req, res) => {
         }
 
         // Execute query with pagination — PARAMETERIZED for security
-        const offset = (parseInt(page) - 1) * parseInt(limit);
+        const pageNum = Math.max(1, parseInt(page) || 1);
+        const limitNum = Math.min(500, Math.max(1, parseInt(limit) || 50));
+        const offset = (pageNum - 1) * limitNum;
 
         // Build parameterized WHERE clause
         const conditions = [];
@@ -114,7 +117,7 @@ router.get('/movements', auth, async (req, res) => {
 
         const whereClause = conditions.length > 0 ? conditions.join(' AND ') : '1=1';
 
-        replacements.limitVal = parseInt(limit);
+        replacements.limitVal = limitNum;
         replacements.offsetVal = offset;
 
         const result = await sequelize.query(`
@@ -159,22 +162,16 @@ router.get('/movements', auth, async (req, res) => {
             type: sequelize.QueryTypes.SELECT
         });
 
-        // Get total count only on first page for performance
-        let total = result.length;
-        let totalPages = 1;
-
-        if (parseInt(page) === 1) {
-            const countResult = await sequelize.query(`
-                SELECT COUNT(*) as total
-                FROM rice_stock_movements rsm
-                WHERE ${whereClause}
-            `, {
-                replacements,
-                type: sequelize.QueryTypes.SELECT
-            });
-            total = parseInt(countResult[0].total);
-            totalPages = Math.ceil(total / parseInt(limit));
-        }
+        const countResult = await sequelize.query(`
+            SELECT COUNT(*) as total
+            FROM rice_stock_movements rsm
+            WHERE ${whereClause}
+        `, {
+            replacements,
+            type: sequelize.QueryTypes.SELECT
+        });
+        const total = parseInt(countResult[0].total);
+        const totalPages = Math.max(1, Math.ceil(total / limitNum));
 
         const responseData = {
             success: true,
@@ -1265,7 +1262,7 @@ router.post('/movements', auth, async (req, res) => {
 
         // ⚡ PERFORMANCE: Cache rice stock locations in memory (eliminates 41ms query)
         if (!global.riceStockLocationsCache) {
-            const [locations] = await sequelize.query(
+            const locations = await sequelize.query(
                 `SELECT code, is_direct_load FROM rice_stock_locations`,
                 { type: sequelize.QueryTypes.SELECT }
             );
@@ -2340,7 +2337,7 @@ router.put('/movements/:id', auth, async (req, res) => {
 });
 
 // Delete rice stock movement
-router.delete('/movements/:id', auth, async (req, res) => {
+router.delete('/movements/:id', auth, authorize('manager', 'admin'), async (req, res) => {
     try {
         const { id } = req.params;
 
@@ -2563,7 +2560,7 @@ router.get('/movements/pending', auth, async (req, res) => {
 });
 
 // Update rice stock movement status (approve/reject)
-router.patch('/movements/:id/status', auth, async (req, res) => {
+router.patch('/movements/:id/status', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {
     try {
         const { id } = req.params;
         const { status, rejectionReason } = req.body;

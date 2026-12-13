@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 
 
@@ -1852,6 +1853,20 @@ const getCuttingValue = (entry: any, currentInspection: any) => {
 
 
 
+
+/**
+ * The Godown form sits inside the desktop table, which is hidden on phones.
+ * There it is shown as a pop-up sheet instead; on wider screens it stays in the table.
+ */
+const PlaceSheet: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  if (!window.matchMedia('(max-width: 768px)').matches) return <>{children}</>;
+  return createPortal(
+    <div className="place-sheet-overlay" style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'flex-end' }}>
+      <div style={{ width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>{children}</div>
+    </div>,
+    document.body
+  );
+};
 
 const Arrivals: React.FC = () => {
 
@@ -4491,8 +4506,10 @@ const Arrivals: React.FC = () => {
           const canEditPlace = canActionWB && !isStaffMillOrLoc;
 
           // GD action variables
-          const showAddGD = !isPlaceholder && placeStatus === 'none' && wbStatus === 'approved' && !isStaffMillOrLoc;
-          const showEditGD = !isPlaceholder && (placeStatus === 'pending' || placeStatus === 'rejected') && wbStatus === 'approved' && !isStaffMillOrLoc;
+          // Same rule as the desktop table: Godown does not wait for the weighbridge
+          const showAddGD = !isPlaceholder && placeStatus === 'none' && canEditPlace;
+          const showEditGD = !isPlaceholder && (placeStatus === 'pending' || placeStatus === 'rejected') && canEditPlace;
+          const showRejectGD = !isPlaceholder && placeStatus === 'pending' && ['admin', 'md', 'owner'].includes((user as any)?.role);
           const showApproveGD = canApproveInventoryQuality && !isPlaceholder && placeStatus === 'pending';
 
           return (
@@ -4536,7 +4553,8 @@ const Arrivals: React.FC = () => {
                     onClick={() => {
                       if (!canEditPlace || isPlaceholder) return;
                       setSelectedLorryInspection(inspection);
-                      setSelectedLorryForPlace(lorryNum);
+                      setSelectedLorryEntries([entry]);
+                      setSelectedLorryForPlace(`i-${inspection.id}`);
                       setSelectedLorryForWB(null);
                       setPlaceType(transitDetail?.placeType || '');
                       setPlaceWarehouseId(transitDetail?.placeWarehouseId ? String(transitDetail.placeWarehouseId) : '');
@@ -4585,7 +4603,7 @@ const Arrivals: React.FC = () => {
                       </button>
                     )}
                     {showApproveWB && (
-                      <button onClick={() => handleApproveWB(transitDetail)}
+                      <button onClick={() => handleApproveWb(inspection.id, { ...transitDetail, bags: bagsLoaded })}
                         style={{ flex: 1, padding: '7px', background: '#10b981', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}>
                         ✅ Approve WB
                       </button>
@@ -4593,24 +4611,30 @@ const Arrivals: React.FC = () => {
                   </div>
                 )}
 
-                {(showAddGD || showEditGD || showApproveGD) && (
+                {(showAddGD || showEditGD || showApproveGD || showRejectGD) && (
                   <div style={{ display: 'flex', gap: '6px', width: '100%' }}>
                     {showAddGD && (
-                      <button onClick={() => { setSelectedLorryInspection(inspection); setSelectedLorryForPlace(lorryNum); setPlaceType(''); setPlaceWarehouseId(''); setPlaceKunchinittuId(''); setPlaceDate(new Date().toISOString().split('T')[0]); setPlaceOutturnId(''); setIsPlaceEdit(false); }}
+                      <button onClick={() => { setSelectedLorryInspection(inspection); setSelectedLorryEntries([entry]); setSelectedLorryForPlace(`i-${inspection.id}`); setPlaceType(''); setPlaceWarehouseId(''); setPlaceKunchinittuId(''); setPlaceDate(new Date().toISOString().split('T')[0]); setPlaceOutturnId(''); setIsPlaceEdit(false); }}
                         style={{ flex: 1, padding: '7px', background: '#6366f1', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}>
                         🚚 Add Godown
                       </button>
                     )}
                     {showEditGD && (
-                      <button onClick={() => { setSelectedLorryInspection(inspection); setSelectedLorryForPlace(lorryNum); setPlaceType(transitDetail?.placeWarehouseId ? 'production' : (transitDetail?.placeKunchinittuId ? 'kunchinittu' : '')); setPlaceWarehouseId(String(transitDetail?.placeWarehouseId || '')); setPlaceKunchinittuId(String(transitDetail?.placeKunchinittuId || '')); setPlaceDate(safeDateStr(transitDetail?.placeDate)); setPlaceOutturnId(String(transitDetail?.placeOutturnId || '')); setIsPlaceEdit(true); }}
+                      <button onClick={() => { setSelectedLorryInspection(inspection); setSelectedLorryEntries([entry]); setSelectedLorryForPlace(`i-${inspection.id}`); setPlaceType(transitDetail?.placeWarehouseId ? 'production' : (transitDetail?.placeKunchinittuId ? 'kunchinittu' : '')); setPlaceWarehouseId(String(transitDetail?.placeWarehouseId || '')); setPlaceKunchinittuId(String(transitDetail?.placeKunchinittuId || '')); setPlaceDate(safeDateStr(transitDetail?.placeDate)); setPlaceOutturnId(String(transitDetail?.placeOutturnId || '')); setIsPlaceEdit(true); }}
                         style={{ flex: 1, padding: '7px', background: '#d97706', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}>
                         ✏️ Edit Godown
                       </button>
                     )}
                     {showApproveGD && (
-                      <button onClick={() => handleApprovePlace(transitDetail)}
+                      <button onClick={() => handleApprovePlace(transitDetail?.id || inspection.id)}
                         style={{ flex: 1, padding: '7px', background: '#10b981', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}>
                         ✅ Approve Godown
+                      </button>
+                    )}
+                    {showRejectGD && (
+                      <button onClick={() => setPlaceConfirmDialog({ trip: { entry: transitDetail, inspection, isPlaceholder: false }, action: 'reject' })}
+                        style={{ flex: 1, padding: '7px', background: '#ef4444', color: '#fff', border: 'none', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold', cursor: 'pointer' }}>
+                        ✖ Reject Godown
                       </button>
                     )}
                   </div>
@@ -7692,6 +7716,7 @@ const Arrivals: React.FC = () => {
 
 
                                 <td colSpan={ (((user as any)?.role === 'inventory_staff' || (user as any)?.role === 'inventory_head' || (user as any)?.effectiveRole === 'inventory_head' || (user as any)?.role === 'ceo' || (user as any)?.effectiveRole === 'ceo' || (user as any)?.role === 'admin' || (user as any)?.role === 'manager') && !(user?.staffType === 'mill')) ? 14 : 14 } style={{ padding: '12px', background: '#f8fafc', borderBottom: '1px solid #cbd5e1' }}>
+                                <PlaceSheet>
 
 
 
@@ -8276,6 +8301,7 @@ const Arrivals: React.FC = () => {
 
 
 
+                                </PlaceSheet>
                                 </td>
 
 
@@ -9630,6 +9656,7 @@ const Arrivals: React.FC = () => {
                         {selectedLorryForPlace === `bmb-${entry.id}` && (
                           <tr>
                             <td colSpan={15} style={{ padding: '12px', background: '#f8fafc', borderBottom: '1px solid #cbd5e1' }}>
+                                <PlaceSheet>
                               <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '16px', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)' }}>
                                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', borderBottom: '1px solid #f1f5f9', paddingBottom: '8px' }}>
                                   <h4 style={{ margin: 0, color: '#0f172a', fontSize: '13px', fontWeight: 'bold' }}>📍 Edit Godown Location for {(entry.lorryNumber || 'N/A').toUpperCase()}</h4>
@@ -9771,6 +9798,7 @@ const Arrivals: React.FC = () => {
                                   </button>
                                 </div>
                               </div>
+                                </PlaceSheet>
                             </td>
                           </tr>
                         )}

@@ -3,15 +3,21 @@
  * Sanitizes and validates incoming request data to prevent XSS and data corruption
  */
 
-// Simple XSS sanitizer — strips HTML tags from string values
+// Defensive HTML stripping. React already escapes output; this only protects the few
+// places that build HTML strings from stored data (e.g. Hamali Book PDF).
+// Only REAL tags are removed ("<b>", "</div>", "<!--"), so normal text such as
+// "moisture <14 and >12" or "condition = good" is kept exactly as typed.
+const REAL_TAG = /<\/?[a-zA-Z!][^>]*>/g;
 const sanitizeString = (str) => {
     if (typeof str !== 'string') return str;
     return str
-        .replace(/<[^>]*>/g, '') // Strip HTML tags
-        .replace(/javascript:/gi, '') // Block JS protocol
-        .replace(/on\w+\s*=/gi, '') // Block event handlers
+        .replace(REAL_TAG, '')
+        .replace(/javascript:/gi, '')
         .trim();
 };
+
+// Fields that must never be altered (passwords can legitimately contain '<', spaces, etc.)
+const SKIP_KEYS = /pass(word)?|token|secret/i;
 
 // Recursively sanitize all string values in an object
 const sanitizeObject = (obj) => {
@@ -21,7 +27,7 @@ const sanitizeObject = (obj) => {
     if (typeof obj === 'object') {
         const sanitized = {};
         for (const [key, value] of Object.entries(obj)) {
-            sanitized[key] = sanitizeObject(value);
+            sanitized[key] = SKIP_KEYS.test(key) ? value : sanitizeObject(value);
         }
         return sanitized;
     }

@@ -332,25 +332,25 @@ const PhysicalInspection: React.FC = () => {
       // Query for multiple statuses - LOT_ALLOTMENT, PHYSICAL_INSPECTION, INVENTORY_ENTRY, OWNER_FINANCIAL, MANAGER_FINANCIAL, FINAL_REVIEW, COMPLETED
       // This ensures lots don't disappear after first save or after completion
       const [lotAllotmentResponse, physicalInspectionResponse, inventoryEntryResponse, ownerFinancialResponse, managerFinancialResponse, finalReviewResponse, completedResponse] = await Promise.all([
-        axios.get(`${API_URL}/sample-entries/by-role?status=LOT_ALLOTMENT`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=LOT_ALLOTMENT&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=PHYSICAL_INSPECTION`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=PHYSICAL_INSPECTION&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=INVENTORY_ENTRY`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=INVENTORY_ENTRY&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=OWNER_FINANCIAL`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=OWNER_FINANCIAL&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=MANAGER_FINANCIAL`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=MANAGER_FINANCIAL&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=FINAL_REVIEW`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=FINAL_REVIEW&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         }),
-        axios.get(`${API_URL}/sample-entries/by-role?status=COMPLETED`, {
+        axios.get(`${API_URL}/sample-entries/by-role?status=COMPLETED&pageSize=1000`, {
           headers: { Authorization: `Bearer ${token}` }
         })
       ]);
@@ -3600,7 +3600,10 @@ const PhysicalInspection: React.FC = () => {
                                               );
                                             } else {
                                               const todayStr = new Date().toLocaleDateString('en-CA');
-                                              const isToday = inspection.inspectionDate && inspection.inspectionDate.split('T')[0] === todayStr;
+                                              // Trip dates are saved as the UTC date, which in India is still "yesterday" until 5:30 am
+                                              const savedToday = new Date().toISOString().split('T')[0];
+                                              const tripDay = inspection.inspectionDate ? inspection.inspectionDate.split('T')[0] : '';
+                                              const isToday = tripDay === todayStr || tripDay === savedToday;
                                               if (isToday) {
                                                 statusElement = (
                                                   <button

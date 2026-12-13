@@ -97,7 +97,13 @@ const cacheMiddleware = (ttlSeconds = 60) => {
         // Only cache GET requests
         if (req.method !== 'GET') return next();
 
-        const key = `${req.originalUrl}`;
+        // The key MUST include who is asking. Handlers check roles and filter data
+        // per user, so a URL-only key would hand one user's (or an admin's)
+        // response to anybody else who requests the same URL.
+        const who = req.user
+            ? `${req.user.userId || req.user.id || 'u'}:${req.user.effectiveRole || req.user.role || ''}`
+            : 'anon';
+        const key = `${who}|${req.originalUrl}`;
         const cached = cache.get(key);
 
         if (cached) {

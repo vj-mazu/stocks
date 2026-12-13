@@ -5,6 +5,7 @@ const ByProduct = require('../models/ByProduct');
 const Outturn = require('../models/Outturn');
 const User = require('../models/User');
 const YieldCalculationService = require('../services/YieldCalculationService');
+const { atomic } = require('../utils/transactional');
 
 const router = express.Router();
 
@@ -30,7 +31,7 @@ router.get('/outturn/:outturnId', auth, async (req, res) => {
 });
 
 // Create or update by-product entry
-router.post('/', auth, async (req, res) => {
+router.post('/', auth, atomic(async (req, res) => {
   try {
     const {
       outturnId,
@@ -130,6 +131,6 @@ router.post('/', auth, async (req, res) => {
     console.error('Error creating by-product:', error);
     res.status(500).json({ error: 'Failed to create by-product' });
   }
-});
+}));
 
 module.exports = router;

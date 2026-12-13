@@ -39,3 +39,26 @@ describe('qualityEntryIntent', () => {
     })).toBe(false);
   });
 });
+
+const { applyPartialQualityEdit } = require('../utils/qualityEntryIntent');
+
+describe('applyPartialQualityEdit (Ledger edit)', () => {
+  const saved = {
+    moisture: '14.00', moistureRaw: '14', cutting1: '1.00', cutting1Raw: '1', cutting2: '4.00', cutting2Raw: '4',
+    bend1: '1.00', bend1Raw: '1', bend2: '4.00', bend2Raw: '4', mix: '4', mixRaw: '4', wbR: '0.00', wbRRaw: null,
+    reportedBy: 'CEO One'
+  };
+
+  test('keeps every box that was not changed, as typed', () => {
+    const body = applyPartialQualityEdit({ moisture: '19' }, saved);
+    expect(body).toMatchObject({ moisture: '19', cutting1: '1', cutting2: '4', bend1: '1', bend2: '4', bend: '1', mix: '4', reportedBy: 'CEO One' });
+  });
+
+  test('a stored zero that nobody typed stays empty', () => {
+    expect(applyPartialQualityEdit({}, saved).wbR).toBe('');
+  });
+
+  test('a box the user changed is not overwritten', () => {
+    expect(applyPartialQualityEdit({ bend2: '8' }, saved).bend2).toBe('8');
+  });
+});

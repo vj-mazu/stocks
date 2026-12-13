@@ -439,6 +439,13 @@ const Navbar: React.FC = () => {
   const [newPassword, setNewPassword] = useState('');
   const [savingPassword, setSavingPassword] = useState(false);
 
+  // The phone bottom bar's "Menu" tab opens this drawer.
+  useEffect(() => {
+    const toggle = () => setMobileMenuOpen((open) => !open);
+    window.addEventListener('app:toggle-menu', toggle);
+    return () => window.removeEventListener('app:toggle-menu', toggle);
+  }, []);
+
   const handlePasswordChange = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!oldPassword) {

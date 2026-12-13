@@ -8,21 +8,45 @@ const router = express.Router();
 router.get('/', auth, async (req, res) => {
     try {
         const { dateFrom, dateTo, year, month, page = 1, limit = 500 } = req.query;
-        const offset = (Number.parseInt(page) - 1) * Number.parseInt(limit);
-        const limitVal = Number.parseInt(limit);
+        const pageNum = Math.max(1, Number.parseInt(page) || 1);
+        const limitVal = Math.min(2000, Math.max(1, Number.parseInt(limit) || 500));
+        const offset = (pageNum - 1) * limitVal;
 
-        console.log('📋 Hamali book request params:', { dateFrom, dateTo, year, month, page, limit });
+        const isoDateRe = /^\d{4}-\d{2}-\d{2}$/;
+        if (dateFrom && !isoDateRe.test(String(dateFrom))) {
+            return res.status(400).json({ error: 'Invalid dateFrom format (expected YYYY-MM-DD)' });
+        }
+        if (dateTo && !isoDateRe.test(String(dateTo))) {
+            return res.status(400).json({ error: 'Invalid dateTo format (expected YYYY-MM-DD)' });
+        }
+
+        const dateReplacements = {};
+        let startDate = null;
+        let endDate = null;
+        if (year && month) {
+            const y = Number.parseInt(year);
+            const m = Number.parseInt(month);
+            if (!Number.isInteger(y) || !Number.isInteger(m) || m < 1 || m > 12) {
+                return res.status(400).json({ error: 'Invalid year or month' });
+            }
+            const lastDay = new Date(y, m, 0).getDate();
+            startDate = `${y}-${String(m).padStart(2, '0')}-01`;
+            endDate = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+            dateReplacements.startDate = startDate;
+            dateReplacements.endDate = endDate;
+        } else {
+            if (dateFrom) dateReplacements.dateFrom = String(dateFrom);
+            if (dateTo) dateReplacements.dateTo = String(dateTo);
+        }
 
         // Build date filter for arrivals (for paddy hamali)
         let arrivalDateFilter = '';
-        if (year && month) {
-            const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-            const endDate = new Date(Number.parseInt(year), Number.parseInt(month), 0).toISOString().split('T')[0];
-            arrivalDateFilter = `AND a.date >= '${startDate}' AND a.date <= '${endDate}'`;
+        if (startDate && endDate) {
+            arrivalDateFilter = `AND a.date >= :startDate AND a.date <= :endDate`;
         } else if (dateFrom || dateTo) {
             const conditions = [];
-            if (dateFrom) conditions.push(`a.date >= '${dateFrom}'`);
-            if (dateTo) conditions.push(`a.date <= '${dateTo}'`);
+            if (dateFrom) conditions.push(`a.date >= :dateFrom`);
+            if (dateTo) conditions.push(`a.date <= :dateTo`);
             arrivalDateFilter = conditions.length > 0 ? `AND ${conditions.join(' AND ')}` : '';
         }
 
@@ -55,21 +79,19 @@ router.get('/', auth, async (req, res) => {
 
         console.log('📋 Executing paddy hamali query...');
         const paddyHamaliResult = await sequelize.query(paddyHamaliQuery, {
-            replacements: { limitVal, offset },
+            replacements: { ...dateReplacements, limitVal, offset },
             type: sequelize.QueryTypes.SELECT
         });
         console.log('✅ Paddy hamali query successful, found:', paddyHamaliResult.length, 'entries');
 
         // Build date filter for rice productions AND stock movements (for rice hamali)
         let productionDateFilter = '';
-        if (year && month) {
-            const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-            const endDate = new Date(Number.parseInt(year), Number.parseInt(month), 0).toISOString().split('T')[0];
-            productionDateFilter = `AND (COALESCE(rp.date, rsm.date) >= '${startDate}' AND COALESCE(rp.date, rsm.date) <= '${endDate}')`;
+        if (startDate && endDate) {
+            productionDateFilter = `AND (COALESCE(rp.date, rsm.date) >= :startDate AND COALESCE(rp.date, rsm.date) <= :endDate)`;
         } else if (dateFrom || dateTo) {
             const conditions = [];
-            if (dateFrom) conditions.push(`COALESCE(rp.date, rsm.date) >= '${dateFrom}'`);
-            if (dateTo) conditions.push(`COALESCE(rp.date, rsm.date) <= '${dateTo}'`);
+            if (dateFrom) conditions.push(`COALESCE(rp.date, rsm.date) >= :dateFrom`);
+            if (dateTo) conditions.push(`COALESCE(rp.date, rsm.date) <= :dateTo`);
             productionDateFilter = conditions.length > 0 ? `AND ${conditions.join(' AND ')}` : '';
         }
 
@@ -189,7 +211,7 @@ router.get('/', auth, async (req, res) => {
 
         console.log('📋 Executing rice hamali query...');
         const riceHamaliResult = await sequelize.query(riceHamaliQuery, {
-            replacements: { limitVal, offset },
+            replacements: { ...dateReplacements, limitVal, offset },
             type: sequelize.QueryTypes.SELECT
         });
         console.log('✅ Rice hamali query successful, found:', riceHamaliResult.length, 'entries');
@@ -318,16 +340,14 @@ router.get('/', auth, async (req, res) => {
         }
 
         // TASK 3: Enhanced date filter for other hamali (only arrivals and rice productions)
-        let otherDateFilter = '';
-        if (year && month) {
-            const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-            const endDate = new Date(Number.parseInt(year), Number.parseInt(month), 0).toISOString().split('T')[0];
-            otherDateFilter = `WHERE (a.date >= '${startDate}' AND a.date <= '${endDate}') OR (rp.date >= '${startDate}' AND rp.date <= '${endDate}') OR (DATE(ohe.created_at) >= '${startDate}' AND DATE(ohe.created_at) <= '${endDate}')`;
+        let otherDateCond = '';
+        if (startDate && endDate) {
+            otherDateCond = `AND ((a.date >= :startDate AND a.date <= :endDate) OR (DATE(ohe.created_at) >= :startDate AND DATE(ohe.created_at) <= :endDate))`;
         } else if (dateFrom || dateTo) {
             const conditions = [];
-            if (dateFrom) conditions.push(`(a.date >= '${dateFrom}' OR rp.date >= '${dateFrom}' OR DATE(ohe.created_at) >= '${dateFrom}')`);
-            if (dateTo) conditions.push(`(a.date <= '${dateTo}' OR rp.date <= '${dateTo}' OR DATE(ohe.created_at) <= '${dateTo}')`);
-            otherDateFilter = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+            if (dateFrom) conditions.push(`(a.date >= :dateFrom OR DATE(ohe.created_at) >= :dateFrom)`);
+            if (dateTo) conditions.push(`(a.date <= :dateTo OR DATE(ohe.created_at) <= :dateTo)`);
+            otherDateCond = conditions.length > 0 ? `AND ${conditions.join(' AND ')}` : '';
         }
 
         // TASK 3: Enhanced other hamali query (simplified without status tracking)
@@ -354,14 +374,14 @@ router.get('/', auth, async (req, res) => {
             LEFT JOIN arrivals a ON ohe.arrival_id = a.id
             
             WHERE ohe.arrival_id IS NOT NULL 
-            ${otherDateFilter.replace(/WHERE/g, 'AND').replace(/rsm\.date/g, 'NULL').replace(/rp\.date/g, 'NULL')}
+            ${otherDateCond}
             ORDER BY ohe.created_at DESC
             LIMIT :limitVal OFFSET :offset
         `;
 
         console.log('📋 Executing other hamali query...');
         const otherHamaliResult = await sequelize.query(otherHamaliQuery, {
-            replacements: { limitVal, offset },
+            replacements: { ...dateReplacements, limitVal, offset },
             type: sequelize.QueryTypes.SELECT
         });
         console.log('✅ Other hamali query successful, found:', otherHamaliResult.length, 'entries');

@@ -75,12 +75,26 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     setIsLoading(false);
   }, []);
 
-  // Add axios response interceptor to handle 401 errors
+  // Add axios request/response interceptors for API base prefix and 401 handling
   useEffect(() => {
+    const reqInterceptor = axios.interceptors.request.use((config) => {
+      if (
+        config.url &&
+        config.url.startsWith('/') &&
+        !config.url.startsWith('/api/') &&
+        config.url !== '/api'
+      ) {
+        config.url = `${API_URL}${config.url}`;
+      }
+      return config;
+    });
+
     const interceptor = axios.interceptors.response.use(
       (response) => response,
       (error) => {
-        if (error.response?.status === 401) {
+        const reqUrl = String(error.config?.url || '');
+        const isLoginRequest = reqUrl.includes('/auth/login');
+        if (error.response?.status === 401 && !isLoginRequest) {
           // Token is invalid or expired
           console.error('Authentication error:', error.response?.data?.error);
           logout();
@@ -90,8 +104,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
     );
 
-    // Cleanup interceptor on unmount
+    // Cleanup interceptors on unmount
     return () => {
+      axios.interceptors.request.eject(reqInterceptor);
       axios.interceptors.response.eject(interceptor);
     };
   }, []);

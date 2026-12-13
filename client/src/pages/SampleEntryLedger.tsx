@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { sampleEntryApi } from '../utils/sampleEntryApi';
 import type { SampleEntryWithDetails, SampleEntryFilters } from '../types/sampleEntry';
@@ -18,6 +18,52 @@ interface Variety {
 }
 
 // Helper Component for Ledger Row with Sub-Row support
+const handleCuttingInput = (value: string, entryType?: string) => {
+  if (entryType === 'RICE_SAMPLE') {
+    const cleaned = value.replace(/[^0-9.]/g, '');
+    if (cleaned.length > 5) return { raw: cleaned, part1: cleaned, part2: '' };
+    return { raw: cleaned, part1: cleaned, part2: '' };
+  }
+
+  let clean = value.replace(/[^0-9.×xX]/g, '').replace(/[xX]/g, '×');
+  const xCount = (clean.match(/×/g) || []).length;
+  if (xCount > 1) {
+    const idx = clean.indexOf('×');
+    clean = clean.substring(0, idx + 1) + clean.substring(idx + 1).replace(/×/g, '');
+  }
+  if (clean.length === 1 && !clean.includes('×') && /^\d$/.test(clean)) {
+    clean = clean + '×';
+  }
+  const parts = clean.split('×');
+  const first = (parts[0] || '').substring(0, 4);
+  const second = (parts[1] || '').substring(0, 4);
+  clean = second !== undefined && clean.includes('×') ? `${first}×${second}` : first;
+  return { raw: clean, part1: first, part2: second || '' };
+};
+
+const handleBendInput = (value: string, entryType?: string) => {
+  if (entryType === 'RICE_SAMPLE') {
+    const cleaned = value.replace(/[^0-9.]/g, '');
+    if (cleaned.length > 5) return { raw: cleaned, part1: cleaned, part2: '' };
+    return { raw: cleaned, part1: cleaned, part2: '' };
+  }
+
+  let clean = value.replace(/[^0-9.×xX]/g, '').replace(/[xX]/g, '×');
+  const xCount = (clean.match(/×/g) || []).length;
+  if (xCount > 1) {
+    const idx = clean.indexOf('×');
+    clean = clean.substring(0, idx + 1) + clean.substring(idx + 1).replace(/×/g, '');
+  }
+  if (clean.length === 1 && !clean.includes('×') && /^\d$/.test(clean)) {
+    clean = clean + '×';
+  }
+  const parts = clean.split('×');
+  const first = (parts[0] || '').substring(0, 4);
+  const second = (parts[1] || '').substring(0, 4);
+  clean = second !== undefined && clean.includes('×') ? `${first}×${second}` : first;
+  return { raw: clean, part1: first, part2: second || '' };
+};
+
 const EntryRow: React.FC<{
   entry: any;
   index: number;
@@ -67,51 +113,6 @@ const EntryRow: React.FC<{
     return n % 1 === 0 ? String(Math.round(n)) : String(parseFloat(n.toFixed(2)));
   };
 
-  const handleCuttingInput = (value: string, entryType?: string) => {
-    if (entryType === 'RICE_SAMPLE') {
-      const cleaned = value.replace(/[^0-9.]/g, '');
-      if (cleaned.length > 5) return { raw: cleaned, part1: cleaned, part2: '' };
-      return { raw: cleaned, part1: cleaned, part2: '' };
-    }
-
-    let clean = value.replace(/[^0-9.×xX]/g, '').replace(/[xX]/g, '×');
-    const xCount = (clean.match(/×/g) || []).length;
-    if (xCount > 1) {
-      const idx = clean.indexOf('×');
-      clean = clean.substring(0, idx + 1) + clean.substring(idx + 1).replace(/×/g, '');
-    }
-    if (clean.length === 1 && !clean.includes('×') && /^\d$/.test(clean)) {
-      clean = clean + '×';
-    }
-    const parts = clean.split('×');
-    const first = (parts[0] || '').substring(0, 4);
-    const second = (parts[1] || '').substring(0, 4);
-    clean = second !== undefined && clean.includes('×') ? `${first}×${second}` : first;
-    return { raw: clean, part1: first, part2: second || '' };
-  };
-
-  const handleBendInput = (value: string, entryType?: string) => {
-    if (entryType === 'RICE_SAMPLE') {
-      const cleaned = value.replace(/[^0-9.]/g, '');
-      if (cleaned.length > 5) return { raw: cleaned, part1: cleaned, part2: '' };
-      return { raw: cleaned, part1: cleaned, part2: '' };
-    }
-
-    let clean = value.replace(/[^0-9.×xX]/g, '').replace(/[xX]/g, '×');
-    const xCount = (clean.match(/×/g) || []).length;
-    if (xCount > 1) {
-      const idx = clean.indexOf('×');
-      clean = clean.substring(0, idx + 1) + clean.substring(idx + 1).replace(/×/g, '');
-    }
-    if (clean.length === 1 && !clean.includes('×') && /^\d$/.test(clean)) {
-      clean = clean + '×';
-    }
-    const parts = clean.split('×');
-    const first = (parts[0] || '').substring(0, 4);
-    const second = (parts[1] || '').substring(0, 4);
-    clean = second !== undefined && clean.includes('×') ? `${first}×${second}` : first;
-    return { raw: clean, part1: first, part2: second || '' };
-  };
 
   return (
     <React.Fragment>
@@ -236,6 +237,7 @@ const SampleEntryLedger: React.FC = () => {
   const [editEntry, setEditEntry] = useState<any>(null);
   const [editForm, setEditForm] = useState<any>({});
   const [saving, setSaving] = useState(false);
+  const saveLockRef = useRef(false);
   const [filters, setFilters] = useState<SampleEntryFilters>({
     startDate: '',
     endDate: '',
@@ -321,6 +323,14 @@ const SampleEntryLedger: React.FC = () => {
     loadLedger(1);
   };
 
+  const QUALITY_FIELDS = ['moisture', 'cutting1', 'cutting2', 'bend1', 'bend2', 'mixS', 'mixL', 'mix', 'kandu', 'oil', 'sk', 'grainsCount', 'wbR', 'wbBk', 'wbT', 'paddyWb'];
+
+  const qualityFormValues = (qp: any): Record<string, string> => Object.fromEntries(QUALITY_FIELDS.map((f) => {
+    const raw = String(qp?.[`${f}Raw`] ?? '').trim();
+    const value = String(qp?.[f] ?? '').trim();
+    return [f, raw || (value && Number(value) !== 0 ? value : '')];
+  }));
+
   const openEditModal = (entry: any) => {
     const inspections = entry.lotAllotment?.physicalInspections || [];
     const offering = entry.offering || {};
@@ -359,22 +369,8 @@ const SampleEntryLedger: React.FC = () => {
       bankLoanUnit: offering.bankLoanUnit || 'per_bag',
       paymentConditionValue: offering.paymentConditionValue || '',
       paymentConditionUnit: offering.paymentConditionUnit || 'days',
-      // Quality parameters
-      moisture: entry.qualityParameters?.moisture || '',
-      cutting1: entry.qualityParameters?.cutting1 || '',
-      cutting2: entry.qualityParameters?.cutting2 || '',
-      bend: entry.qualityParameters?.bend || '',
-      mixS: entry.qualityParameters?.mixS || '',
-      mixL: entry.qualityParameters?.mixL || '',
-      mix: (entry.qualityParameters as any)?.mix || '',
-      kandu: (entry.qualityParameters as any)?.kandu || '',
-      oil: (entry.qualityParameters as any)?.oil || '',
-      sk: (entry.qualityParameters as any)?.sk || '',
-      grainsCount: (entry.qualityParameters as any)?.grainsCount || '',
-      wbR: (entry.qualityParameters as any)?.wbR || '',
-      wbBk: (entry.qualityParameters as any)?.wbBk || '',
-      wbT: (entry.qualityParameters as any)?.wbT || '',
-      paddyWb: (entry.qualityParameters as any)?.paddyWb || '',
+      // Quality parameters (shown exactly as they were typed)
+      ...qualityFormValues(entry.qualityParameters),
       // Physical inspections (edit each trip)
       physicalInspections: inspections.map((insp: any) => {
         const formatEditDecimal = (val: any) => {
@@ -417,7 +413,10 @@ const SampleEntryLedger: React.FC = () => {
   };
 
   const handleSaveEdit = async () => {
-    if (!editEntry) return;
+    // A ref is updated immediately; React state is not, so two fast clicks
+    // could both pass a `saving` check and save twice.
+    if (!editEntry || saveLockRef.current) return;
+    saveLockRef.current = true;
     setSaving(true);
     const token = localStorage.getItem('token');
     const headers = { Authorization: `Bearer ${token}` };
@@ -459,34 +458,19 @@ const SampleEntryLedger: React.FC = () => {
       }, { headers });
 
       // 2. Update quality parameters (if they exist)
-      // [SAMPLE_DEBUG] This path sends NO qualityEntryIntent, so the server treats
-      // it as 'auto' and applies its own resample heuristic.
-      console.log('[SAMPLE_DEBUG] Ledger quality edit (server intent = auto)', {
-        entryId: editEntry.id,
-        qualityReportAttempts: (editEntry as any)?.qualityReportAttempts ?? null,
-        lotSelectionDecision: (editEntry as any)?.lotSelectionDecision ?? null,
-        resampleOriginDecision: (editEntry as any)?.resampleOriginDecision ?? null,
-        resampleTriggerRequired: Boolean((editEntry as any)?.resampleTriggerRequired),
-        resampleTriggeredAt: (editEntry as any)?.resampleTriggeredAt ?? null,
-        resampleStartAt: (editEntry as any)?.resampleStartAt ?? null
-      });
-      if (editEntry.qualityParameters) {
+      // This screen EDITS the existing record. It must say so: without an intent
+      // the server treats the save as 'auto', and during a resample 'auto' means
+      // "this is the next sample", so an admin edit was saved as a new 2nd sample.
+      // Only the changed boxes are sent; the server keeps everything else.
+      const before = qualityFormValues(editEntry.qualityParameters);
+      const changed = Object.fromEntries(QUALITY_FIELDS
+        .filter((f) => String(editForm[f] ?? '').trim() !== before[f])
+        .map((f) => [f, editForm[f]]));
+      if (editEntry.qualityParameters && Object.keys(changed).length > 0) {
         await axios.put(`${API_URL}/sample-entries/${editEntry.id}/quality-parameters`, {
-          moisture: editForm.moisture,
-          cutting1: editForm.cutting1,
-          cutting2: editForm.cutting2,
-          bend: editForm.bend,
-          mixS: editForm.mixS,
-          mixL: editForm.mixL,
-          mix: editForm.mix,
-          kandu: editForm.kandu,
-          oil: editForm.oil,
-          sk: editForm.sk,
-          grainsCount: editForm.grainsCount,
-          wbR: editForm.wbR,
-          wbBk: editForm.wbBk,
-          wbT: editForm.wbT,
-          paddyWb: editForm.paddyWb
+          ...changed,
+          qualityEntryIntent: 'edit',
+          partialEdit: true
         }, { headers });
       }
 
@@ -512,6 +496,7 @@ const SampleEntryLedger: React.FC = () => {
     } catch (error: any) {
       showNotification(error.response?.data?.error || 'Failed to save changes', 'error');
     } finally {
+      saveLockRef.current = false;
       setSaving(false);
     }
   };
@@ -912,7 +897,7 @@ const SampleEntryLedger: React.FC = () => {
                 <div style={{ marginBottom: '15px' }}>
                   <h4 style={{ margin: '0 0 8px', fontSize: '13px', color: '#8e44ad', borderBottom: '1px solid #eee', paddingBottom: '4px' }}>🔬 Quality Parameters</h4>
                   <div  className="responsive-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px' }}>
-                      {[{ l: 'Moisture%', f: 'moisture' }, { l: 'Cut 1', f: 'cutting1' }, { l: 'Cut 2', f: 'cutting2' }, { l: 'Bend', f: 'bend' }, { l: 'Mix S', f: 'mixS' }, { l: 'Mix L', f: 'mixL' }, { l: 'Mix', f: 'mix' }, { l: 'Kandu', f: 'kandu' }, { l: 'Oil', f: 'oil' }, { l: 'SK', f: 'sk' }, { l: 'Grains', f: 'grainsCount' }, { l: 'WB R', f: 'wbR' }, { l: 'WB Bk', f: 'wbBk' }, { l: 'WB T', f: 'wbT' }, { l: 'Paddy WB', f: 'paddyWb' }].map(({ l, f }) => {
+                      {[{ l: 'Moisture%', f: 'moisture' }, { l: 'Cut 1', f: 'cutting1' }, { l: 'Cut 2', f: 'cutting2' }, { l: 'Bend 1', f: 'bend1' }, { l: 'Bend 2', f: 'bend2' }, { l: 'Mix S', f: 'mixS' }, { l: 'Mix L', f: 'mixL' }, { l: 'Mix', f: 'mix' }, { l: 'Kandu', f: 'kandu' }, { l: 'Oil', f: 'oil' }, { l: 'SK', f: 'sk' }, { l: 'Grains', f: 'grainsCount' }, { l: 'WB R', f: 'wbR' }, { l: 'WB Bk', f: 'wbBk' }, { l: 'WB T', f: 'wbT' }, { l: 'Paddy WB', f: 'paddyWb' }].map(({ l, f }) => {
                         const isAlphaField = ['mixS', 'mixL', 'mix', 'kandu', 'oil', 'sk'].includes(f);
                         return (
                           <div key={f}>

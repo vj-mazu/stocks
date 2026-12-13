@@ -1,5 +1,21 @@
 const QualityParameters = require('../models/QualityParameters');
 
+// These columns are NOT NULL in the database. "Not entered" is stored as 0
+// (the model's own default). Without this, a partial (100g) save fails, and we
+// must not fill the gap with another sample's values.
+const REQUIRED_DEFAULTS = {
+  moisture: 0, cutting1: 0, cutting2: 0, bend: 0, mixS: '0', mixL: '0', mix: '0',
+  kandu: '0', oil: '0', sk: '0', grainsCount: 0, wbR: 0, wbBk: 0, wbT: 0, paddyWb: 0
+};
+
+const fillRequired = (data = {}) => {
+  const out = { ...data };
+  for (const [key, fallback] of Object.entries(REQUIRED_DEFAULTS)) {
+    if (key in out && (out[key] === null || out[key] === undefined)) out[key] = fallback;
+  }
+  return out;
+};
+
 class QualityParametersRepository {
   /**
    * Create quality parameters for a sample entry
@@ -7,7 +23,7 @@ class QualityParametersRepository {
    * @returns {Promise<Object>} Created quality parameters
    */
   async create(qualityData) {
-    const quality = await QualityParameters.create(qualityData);
+    const quality = await QualityParameters.create(fillRequired(qualityData));
     return quality.toJSON();
   }
 
@@ -34,7 +50,7 @@ class QualityParametersRepository {
     const quality = await QualityParameters.findByPk(id);
     if (!quality) return null;
     
-    await quality.update(updates);
+    await quality.update(fillRequired(updates));
     return quality.toJSON();
   }
 
@@ -51,7 +67,7 @@ class QualityParametersRepository {
     });
     if (!quality) return null;
     
-    await quality.update(updates);
+    await quality.update(fillRequired(updates));
     return quality.toJSON();
   }
 }

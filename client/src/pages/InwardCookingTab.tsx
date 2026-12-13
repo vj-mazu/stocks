@@ -194,6 +194,9 @@ export const InwardCookingTab: React.FC = () => {
       setFilterEndDate(formatDate(today));
     }
     setPage(1);
+    setTimeout(() => {
+      loadEntries();
+    }, 0);
   };
 
   const openAddReportModal = (item: InwardCookingRecord, mode: 'create' | 'edit' | 'view' = 'create') => {
@@ -672,7 +675,7 @@ export const InwardCookingTab: React.FC = () => {
                       <div style={{ fontSize: '11px', lineHeight: 1.4 }}>
                         <div><b>Cutting:</b> {item.cutting || '-'}</div>
                         <div><b>Bend:</b> {item.bend || '-'}</div>
-                        <div><b>Moist:</b> {item.moisture ? `${item.moisture}%` : '-'}</div>
+                        <div><b>Moist:</b> {item.moisture ? (String(item.moisture).includes('%') ? item.moisture : `${item.moisture}%`) : '-'}</div>
                       </div>
                     </td>
 

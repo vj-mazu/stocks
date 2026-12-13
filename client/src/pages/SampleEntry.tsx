@@ -9,6 +9,7 @@ import { generateSampleEntryPDF } from '../utils/sampleEntryPdfGenerator';
 import { getCollectedByDisplay as _sharedGetCollectedByDisplay, getConvertedEntryTypeCode, getDisplayedEntryTypeCode, getEntryTypeTextColor, getOriginalEntryTypeCode, isConvertedResampleType, splitCollectedByLine } from '../utils/sampleTypeDisplay';
 import { SampleEntryDetailModal } from '../components/SampleEntryDetailModal';
 import { API_URL } from '../config/api';
+import { toast } from '../utils/toast';
 import { hasSavedResampleAttemptFromHistory, shouldPreserveGpsPrefill, shouldRefillQualityModal, shouldShowQualityUpdateMode } from '../utils/sampleEntryQualityModalLogic';
 
 const SampleEntryPage: React.FC<{
@@ -783,12 +784,9 @@ const SampleEntryPage: React.FC<{
       }
       if (activeTab === 'SAMPLE_BOOK' && filterEntryType !== 'RICE_SAMPLE') {
         const qualityAttempts = getQualityAttemptsForEntry(entry as any);
-        const latestQualityAttempt = qualityAttempts[qualityAttempts.length - 1] || null;
         const isConvertedLocationResample = String(entry.entryType || '').toUpperCase() === 'LOCATION_SAMPLE'
           && !!String((entry as any)?.originalEntryType || '').trim()
           && String((entry as any)?.originalEntryType || '').toUpperCase() !== 'LOCATION_SAMPLE';
-        const isAssignedResampleLocationFlow = isResampleWorkflowEntry(entry as any)
-          && getResampleCollectorNames(entry as any).length > 0;
         const hasMatchingParentRow = entries.some((candidate) => {
           if (candidate.id === entry.id) return false;
           const candidateConverted = String(candidate.entryType || '').toUpperCase() === 'LOCATION_SAMPLE'
@@ -803,9 +801,6 @@ const SampleEntryPage: React.FC<{
             && Number(candidate.bags || 0) === Number(entry.bags || 0);
         });
         const isClosedWorkflowRow = entry.workflowStatus === 'FAILED' || entry.workflowStatus === 'CANCELLED';
-        if (isAssignedResampleLocationFlow && qualityAttempts.length > 1 && !hasFullQualitySnapshot(latestQualityAttempt) && !isClosedWorkflowRow) {
-          return false;
-        }
         if (isConvertedLocationResample && qualityAttempts.length > 1 && hasMatchingParentRow && !isClosedWorkflowRow) {
           return false;
         }
@@ -1591,7 +1586,7 @@ const SampleEntryPage: React.FC<{
       deletedEntryIdsRef.current.add(entryId);
       setEntries((prev) => prev.filter((entry) => entry.id !== entryId));
       try {
-        await fetchEntries();
+        await loadEntries();
       } catch (refreshError) {
         console.error('Failed to refresh entries after delete:', refreshError);
       }
@@ -1945,7 +1940,6 @@ const SampleEntryPage: React.FC<{
         await handleViewEntry(openRequest.entry as SampleEntry, openRequest.intent === 'edit' ? 'edit' : 'next');
       } finally {
         if (!cancelled) {
-          qualityOpenRouteOptionsRef.current = {};
           navigate(location.pathname, { replace: true, state: null });
         }
       }
@@ -2103,7 +2097,10 @@ const SampleEntryPage: React.FC<{
       formDataToSend.append('wbT', toFormValue(qualityData.wbT));
       formDataToSend.append('paddyWb', paddyWbEnabled ? toFormValue(qualityData.paddyWb) : '');
       formDataToSend.append('dryMoisture', dryMoistureEnabled ? toFormValue(qualityData.dryMoisture) : '');
-      if (useExplicitResampleSmellInput && !allowPaddy100gThreeFieldSave) {
+      // The Yes/No the user sees is what gets saved -- for 100g saves too. (Before, a 100g
+      // save re-sent the previously stored smell, so choosing "No" had no effect.)
+      // A 100g save may leave smell unanswered; every other paddy save must answer it.
+      if (useExplicitResampleSmellInput && (qualitySmellAnswered || !allowPaddy100gThreeFieldSave)) {
         if (!qualitySmellAnswered) {
           showNotification('Please choose smell Yes or No for resample quality', 'error');
           setIsSubmitting(false);

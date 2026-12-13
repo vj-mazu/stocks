@@ -30,57 +30,37 @@ function queryOptimizer(options = {}) {
     cacheTTL = 300, // 5 minutes default
     cacheEnabled = true,
     slowQueryThreshold = 1000,
-    maxLimit = 10000,
-    defaultLimit = 50
+    maxLimit = 10000
   } = options;
 
-  return async (req, res, next) => {
+  return (req, res, next) => {
     if (!enabled) {
       return next();
     }
 
     const startTime = Date.now();
 
-    // Override json method to add caching
+    // Add timing header + slow request log. (No response caching here: it used a
+    // key nothing ever read, so it only wasted memory and evicted useful entries.)
     const originalJson = res.json.bind(res);
-    
-    res.json = async function(data) {
+    res.json = function (data) {
       const responseTime = Date.now() - startTime;
-      
-      // Add performance header
-      res.set('X-Response-Time', `${responseTime}ms`);
-      res.set('X-Query-Optimized', 'true');
-
-      // Auto-cache GET requests with query params
-      if (cacheEnabled && req.method === 'GET' && req.query && Object.keys(req.query).length > 0) {
-        try {
-          const cacheKey = generateCacheKey(req);
-          await cacheService.set(cacheKey, data, cacheTTL);
-        } catch (error) {
-          // Non-blocking - don't fail the request
-        }
+      if (!res.headersSent) {
+        res.set('X-Response-Time', `${responseTime}ms`);
       }
-
-      // Log slow queries
       if (responseTime > slowQueryThreshold) {
-        console.warn(`⚠️ SLOW QUERY: ${req.method} ${req.originalUrl} - ${responseTime}ms`);
+        console.warn(`⚠️ SLOW REQUEST: ${req.method} ${req.originalUrl} - ${responseTime}ms`);
       }
-
       return originalJson(data);
     };
 
-    // Enforce pagination limits on list endpoints
+    // Cap very large page sizes. Do NOT inject a default limit: every endpoint
+    // has its own default, and a forced limit=50 silently cut lists short.
     if (req.method === 'GET' && req.query.limit) {
-      const limit = parseInt(req.query.limit);
+      const limit = parseInt(req.query.limit, 10);
       if (limit > maxLimit) {
         req.query.limit = maxLimit.toString();
-        console.log(`⚠️ Limit reduced to ${maxLimit} for ${req.originalUrl}`);
       }
-    }
-
-    // Add default limit if not provided
-    if (req.method === 'GET' && !req.query.limit) {
-      req.query.limit = defaultLimit.toString();
     }
 
     next();

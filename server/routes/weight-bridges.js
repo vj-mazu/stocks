@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { WeightBridge, User, Arrival, SampleEntry } = require('../models');
-const { auth } = require('../middleware/auth');
+const { auth, authorize } = require('../middleware/auth');
 
 
 // GET /api/weight-bridges - List all weight bridges
@@ -33,7 +33,7 @@ router.get('/', auth, async (req, res) => {
 });
 
 // POST /api/weight-bridges - Create a new weight bridge
-router.post('/', auth, async (req, res) => {
+router.post('/', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {
     try {
         const { name, location, grossWeight, tareWeight, netWeight, isActive } = req.body;
         if (!name || !name.trim()) {
@@ -56,7 +56,7 @@ router.post('/', auth, async (req, res) => {
 });
 
 // PUT /api/weight-bridges/:id - Update a weight bridge
-router.put('/:id', auth, async (req, res) => {
+router.put('/:id', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {
     try {
         const { id } = req.params;
         const { name, location, grossWeight, tareWeight, netWeight, isActive } = req.body;
@@ -79,7 +79,7 @@ router.put('/:id', auth, async (req, res) => {
 });
 
 // DELETE /api/weight-bridges/:id - Hard delete a weight bridge if not used
-router.delete('/:id', auth, async (req, res) => {
+router.delete('/:id', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {
     try {
         const { id } = req.params;
         const bridge = await WeightBridge.findByPk(id);

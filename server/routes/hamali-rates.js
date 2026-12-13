@@ -9,7 +9,7 @@ router.get('/', auth, async (req, res) => {
   try {
     const rates = await HamaliRatesService.getCurrentRates();
     // Set cache headers for client-side caching
-    res.set('Cache-Control', 'public, max-age=300'); // 5 minutes
+    res.set('Cache-Control', 'private, no-cache'); // always revalidate, so edits show at once
     res.json({ rates });
   } catch (error) {
     console.error('Get hamali rates error:', error);

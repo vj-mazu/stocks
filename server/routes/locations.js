@@ -419,6 +419,9 @@ router.delete('/kunchinittus/:id', auth, authorize('manager', 'admin', 'inventor
 // ===== VARIETIES =====
 
 const { cacheMiddleware } = require('../middleware/cache');
+const { atomic } = require('../utils/transactional');
+// Clear caches again after commit, so nobody re-caches the old data in between.
+const clearVarietyCache = () => invalidateCache('varieties');
 
 // Get all varieties
 router.get('/varieties', auth, cacheMiddleware(300), async (req, res) => {
@@ -543,7 +546,7 @@ router.post('/varieties', auth, authorize('manager', 'admin', 'inventory_head'),
 });
 
 // Update variety (Manager/Admin only)
-router.put('/varieties/:id', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {
+router.put('/varieties/:id', auth, authorize('manager', 'admin', 'inventory_head'), atomic(async (req, res) => {
   try {
     const variety = await Variety.findByPk(req.params.id);
     if (!variety) {
@@ -636,7 +639,7 @@ router.put('/varieties/:id', auth, authorize('manager', 'admin', 'inventory_head
     console.error('Update variety error:', error);
     res.status(500).json({ error: 'Failed to update variety' });
   }
-});
+}, { afterCommit: clearVarietyCache }));
 
 // Delete variety (Manager/Admin only)
 router.delete('/varieties/:id', auth, authorize('manager', 'admin', 'inventory_head'), async (req, res) => {
@@ -726,7 +729,7 @@ router.get('/rice-stock-locations', auth, async (req, res) => {
     }
 
     // Cache headers for 5 minutes
-    res.set('Cache-Control', 'public, max-age=300');
+    res.set('Cache-Control', 'private, no-cache'); // always revalidate, so edits show at once
     res.json({ locations });
   } catch (error) {
     console.error('❌ Get rice stock locations error:', error);
@@ -859,7 +862,7 @@ router.delete('/rice-stock-locations/:id', auth, authorize('admin'), async (req,
     // Check if referenced in RiceProduction
     const RiceProduction = require('../models/RiceProduction');
     const rCount = await RiceProduction.count({
-      where: { locationId: req.params.id }
+      where: { locationCode: location.code }
     });
 
     if (rCount > 0) {
@@ -1042,7 +1045,7 @@ router.get('/brokers', auth, async (req, res) => {
 });
 
 // Create broker (Manager/Admin only)
-router.post('/brokers', auth, authorize('manager', 'admin'), async (req, res) => {
+router.post('/brokers', auth, authorize('manager', 'admin'), atomic(async (req, res) => {
   try {
     const { name, type, phoneNumber } = req.body;
 
@@ -1094,10 +1097,10 @@ router.post('/brokers', auth, authorize('manager', 'admin'), async (req, res) =>
     console.error('Create broker error:', error);
     res.status(500).json({ error: 'Failed to create broker' });
   }
-});
+}));
 
 // Update broker (Manager/Admin only)
-router.put('/brokers/:id', auth, authorize('manager', 'admin'), async (req, res) => {
+router.put('/brokers/:id', auth, authorize('manager', 'admin'), atomic(async (req, res) => {
   try {
     const broker = await Broker.findByPk(req.params.id);
     if (!broker) {
@@ -1180,7 +1183,7 @@ router.put('/brokers/:id', auth, authorize('manager', 'admin'), async (req, res)
     console.error('Update broker error:', error);
     res.status(500).json({ error: 'Failed to update broker' });
   }
-});
+}));
 
 // Delete broker (Admin only)
 router.delete('/brokers/:id', auth, authorize('admin'), async (req, res) => {
@@ -1203,7 +1206,7 @@ router.delete('/brokers/:id', auth, authorize('admin'), async (req, res) => {
     // Check if referenced in Arrivals
     const Arrival = require('../models/Arrival');
     const aCount = await Arrival.count({
-      where: sequelize.where(sequelize.fn('LOWER', sequelize.col('broker_name')), broker.name.trim().toLowerCase())
+      where: sequelize.where(sequelize.fn('LOWER', sequelize.col('broker')), broker.name.trim().toLowerCase())
     });
 
     if (aCount > 0) {

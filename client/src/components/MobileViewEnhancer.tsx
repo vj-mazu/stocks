@@ -172,7 +172,7 @@ const MobileViewEnhancer: React.FC = () => {
               label = detailsCount === 1 ? 'Details' : `Details ${detailsCount}`;
             }
 
-            const isAction = !!cell.querySelector('button, a, input[type="button"], input[type="submit"]');
+            const isAction = col !== titleIndex && !!cell.querySelector('button, a, input[type="button"], input[type="submit"]');
 
             cell.setAttribute('data-label', label);
             if (col === titleIndex && !isAction) {
@@ -182,7 +182,11 @@ const MobileViewEnhancer: React.FC = () => {
               cell.setAttribute('data-action', 'true');
             }
 
-            if (collapsedSet && collapsedSet.has(label) && !isAction && col !== titleIndex) {
+            // Anything the user has to fill in or pick must never be hidden behind "Show details"
+            const isField = !!cell.querySelector('select, textarea, input:not([type="hidden"])');
+            if (isField) cell.setAttribute('data-field', 'true');
+
+            if (collapsedSet && collapsedSet.has(label) && !isAction && !isField && col !== titleIndex) {
               cell.setAttribute('data-collapsed', 'true');
             }
 
@@ -227,7 +231,8 @@ const MobileViewEnhancer: React.FC = () => {
     };
 
     const tagGrid = (el: HTMLElement) => {
-      if (el.classList.contains('mobile-grid-1col')) return;
+      // report-row = one line of a stock report (a table drawn with a grid) - it must keep its columns
+      if (el.classList.contains('mobile-grid-1col') || el.classList.contains('report-row')) return;
       if (getComputedStyle(el).display !== 'grid') return;
       if (el.closest('nav')) return;
       el.classList.add('mobile-grid-1col');
@@ -249,6 +254,18 @@ const MobileViewEnhancer: React.FC = () => {
         return (c as HTMLElement).offsetWidth > 0 && rc.position !== 'fixed';
       });
       if (content) content.classList.add('mobile-sheet-content');
+    };
+
+    // A row of tab buttons that is wider than the phone must swipe, or the last tabs can't be tapped
+    const tagTabRows = () => {
+      document.querySelectorAll<HTMLElement>('main div:not(.mobile-swipe-row)').forEach((el) => {
+        const kids = Array.from(el.children);
+        if (kids.length < 3 || !kids.every((k) => k.tagName === 'BUTTON')) return;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'flex' && cs.flexDirection === 'row' && cs.flexWrap === 'nowrap') {
+          el.classList.add('mobile-swipe-row');
+        }
+      });
     };
 
     const inspectNode = (node: Node) => {
@@ -273,6 +290,7 @@ const MobileViewEnhancer: React.FC = () => {
       document.querySelectorAll('[class*="Grid"], [class*="grid"]').forEach((g) => tagGrid(g as HTMLElement));
       document.querySelectorAll('body > *, [style*="position: fixed"], [style*="position:fixed"]')
         .forEach((o) => tagOverlay(o as HTMLElement));
+      tagTabRows();
     };
 
     runFullScan();
@@ -291,6 +309,7 @@ const MobileViewEnhancer: React.FC = () => {
           }
         }
         document.querySelectorAll('table').forEach((t) => labelTable(t as HTMLTableElement));
+        tagTabRows();
       }, 100);
     });
 

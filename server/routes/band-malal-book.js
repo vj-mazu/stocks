@@ -15,6 +15,7 @@ const {
   InventoryQualityParameter
 } = require('../models');
 const cacheService = require('../services/cacheService');
+const { atomic } = require('../utils/transactional');
 
 // Initialize all associations globally
 require('../models');
@@ -459,7 +460,7 @@ router.get('/band-malal-book', auth, async (req, res) => {
 });
 
 // POST /bmb/:transitDetailId/inventory-quality - Submit inventory quality parameters
-router.post('/bmb/:transitDetailId/inventory-quality', auth, async (req, res) => {
+router.post('/bmb/:transitDetailId/inventory-quality', auth, atomic(async (req, res) => {
   try {
     const { transitDetailId } = req.params;
 
@@ -581,7 +582,7 @@ router.post('/bmb/:transitDetailId/inventory-quality', auth, async (req, res) =>
       pColor: pColor || null,
       kadiga: kadiga || null,
       remarks: remarks || null,
-      reportedByUserId: req.body.reportedByUserId || req.user.userId,
+      reportedByUserId: req.user.userId,
       approvedByUserId: isAutoApprove ? req.user.userId : null
     });
 
@@ -596,7 +597,7 @@ router.post('/bmb/:transitDetailId/inventory-quality', auth, async (req, res) =>
     console.error('Error creating inventory quality parameter:', error);
     res.status(500).json({ error: 'Failed to create inventory quality parameter' });
   }
-});
+}));
 
 // POST /bmb/inventory-quality/:qualityId/approve - Approve inventory quality
 router.post('/bmb/inventory-quality/:qualityId/approve', auth, async (req, res) => {
