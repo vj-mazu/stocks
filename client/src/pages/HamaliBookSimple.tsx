@@ -12,6 +12,8 @@ const Container = styled.div`
   padding: 2rem;
   background: #f97316;
   min-height: 100vh;
+
+  @media (max-width: 767px) { padding: 10px; background: #f1f5f9; }
 `;
 
 const BookCard = styled.div`
@@ -20,6 +22,8 @@ const BookCard = styled.div`
   padding: 2rem;
   box-shadow: none;
   border: 3px solid #000;
+
+  @media (max-width: 767px) { padding: 14px; border: 1.5px solid #94a3b8; border-radius: 14px; box-shadow: 0 4px 12px rgba(15,23,42,.12); }
 `;
 
 const Header = styled.div`
@@ -29,6 +33,8 @@ const Header = styled.div`
   margin-bottom: 2rem;
   border-bottom: 2px solid #000;
   padding-bottom: 1rem;
+
+  @media (max-width: 767px) { flex-direction: column; align-items: flex-start; gap: 6px; margin-bottom: 1rem; border-bottom: 1.5px solid #e2e8f0; }
 `;
 
 const Title = styled.h1`
@@ -58,6 +64,8 @@ const DateInput = styled.input`
   padding: 0.5rem;
   border: 2px solid #000;
   font-size: 1rem;
+
+  @media (max-width: 767px) { border: 1.5px solid #94a3b8; border-radius: 10px; width: 100%; }
 `;
 
 const TabContainer = styled.div`
@@ -78,6 +86,8 @@ const Tab = styled.button<{ active: boolean }>`
   &:hover {
     background: ${props => props.active ? '#000' : '#f3f4f6'};
   }
+
+  @media (max-width: 767px) { flex: 1; padding: 0.7rem 0.5rem; border: 1.5px solid #94a3b8; border-radius: 10px; background: ${props => props.active ? '#059669' : 'white'}; }
 `;
 
 const Section = styled.div`
@@ -101,6 +111,8 @@ const EntryRow = styled.div`
   &:last-child {
     border-bottom: none;
   }
+
+  @media (max-width: 767px) { flex-wrap: wrap; border: 1.5px solid #94a3b8; border-radius: 10px; background: #f8fafc; padding: 10px 12px; margin-bottom: 8px; &:last-child { border: 1.5px solid #94a3b8; } }
 `;
 
 const Amount = styled.div`
@@ -116,6 +128,8 @@ const Details = styled.div`
   font-size: 1rem;
   flex: 1;
   margin-left: 2rem;
+
+  @media (max-width: 767px) { margin-left: 0.75rem; }
 `;
 
 const SplitsInfo = styled.div`
@@ -131,6 +145,8 @@ const SplitsInfo = styled.div`
   box-shadow: 0 2px 4px rgba(0,0,0,0.1);
   line-height: 1.4;
   white-space: pre-line;
+
+  @media (max-width: 767px) { min-width: 0; width: 100%; margin: 8px 0 0 0; }
 `;
 
 const SplitItem = styled.div`
@@ -168,6 +184,8 @@ const TotalRow = styled.div`
   margin-top: 1rem;
   font-weight: bold;
   font-size: 1.1rem;
+
+  @media (max-width: 767px) { border: 1.5px solid #64748b; border-radius: 10px; background: #e8edf3; padding: 12px; }
 `;
 
 const LoadingState = styled.div`

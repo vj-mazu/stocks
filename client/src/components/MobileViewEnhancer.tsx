@@ -268,6 +268,25 @@ const MobileViewEnhancer: React.FC = () => {
       });
     };
 
+    // Boxes, buttons and fields with square corners get the same rounded corners as the rest of the phone design
+    const roundCorners = () => {
+      document.querySelectorAll<HTMLElement>('main div, main section, main button, main input, main select, main textarea').forEach((el) => {
+        if (el.classList.contains('m-round') || el.closest('table')) return;
+        const cs = getComputedStyle(el);
+        if (cs.position === 'fixed' || cs.position === 'sticky') return;
+        const radius = Math.max(parseFloat(cs.borderTopLeftRadius) || 0, parseFloat(cs.borderTopRightRadius) || 0, parseFloat(cs.borderBottomLeftRadius) || 0, parseFloat(cs.borderBottomRightRadius) || 0);
+        if (radius >= 6) return;
+        const isControl = el.tagName === 'BUTTON' || el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA';
+        const hasBorder = (parseFloat(cs.borderTopWidth) || 0) > 0 && cs.borderTopStyle !== 'none';
+        const hasBg = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent';
+        if (!isControl && !(hasBorder || hasBg)) return;
+        if (el.tagName === 'INPUT' && ['checkbox', 'radio'].includes((el as HTMLInputElement).type)) return;
+        const r = el.getBoundingClientRect();
+        if (r.width < 40 || r.height < 20) return;
+        el.classList.add('m-round');
+      });
+    };
+
     const inspectNode = (node: Node) => {
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const el = node as HTMLElement;
@@ -291,6 +310,7 @@ const MobileViewEnhancer: React.FC = () => {
       document.querySelectorAll('body > *, [style*="position: fixed"], [style*="position:fixed"]')
         .forEach((o) => tagOverlay(o as HTMLElement));
       tagTabRows();
+      roundCorners();
     };
 
     runFullScan();
@@ -310,6 +330,7 @@ const MobileViewEnhancer: React.FC = () => {
         }
         document.querySelectorAll('table').forEach((t) => labelTable(t as HTMLTableElement));
         tagTabRows();
+        roundCorners();
       }, 100);
     });
 

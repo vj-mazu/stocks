@@ -805,3 +805,111 @@
   /* lot pop-up: a tall sticky block (quality values) stayed pinned on top and covered the rate table + Link Rate button below it */
   .mobile-sheet-content div[style*="position: sticky"], .mobile-sheet-content div[style*="position:sticky"] { position: relative !important; top: auto !important; box-shadow: none !important; }
 }
+
+/* ---------- 14 Dec: every field in its own bordered cell, and every tab visible (phone only) ---------- */
+@media (max-width: 767px) {
+  /* fields of a record: separate bordered cells, like a table */
+  table.mobile-card-table tr:not([data-fullwidth-row="true"]):not(.total-row) { gap: 8px !important; padding-bottom: 12px !important; }
+  table.mobile-card-table td:not([data-card-title]):not([data-action]) {
+    border: 1px solid #94a3b8 !important;
+    border-radius: 8px !important;
+    background: #f8fafc !important;
+    padding: 8px 10px !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    min-width: 0;
+  }
+  /* tab strips: wrap onto more rows so no tab is hidden off-screen */
+  div[style*="display: flex"][style*="border-bottom:"],
+  div[style*="display:flex"][style*="border-bottom:"],
+  div[style*="display: flex"][style*="borderBottom"],
+  div[style*="display:flex"][style*="borderBottom"],
+  .tabs-container, .subtab-bar, [class*="TabBar"], [class*="TabRow"], [class*="TabsList"], [class*="NavTabs"] {
+    flex-wrap: wrap !important;
+    overflow-x: visible !important;
+  }
+  div[style*="display: flex"][style*="border-bottom:"] button,
+  div[style*="display: flex"][style*="borderBottom"] button,
+  .tabs-container button, .subtab-bar button, [class*="TabBar"] button, [class*="TabRow"] button {
+    flex: 1 1 auto !important;
+    flex-shrink: 1 !important;
+  }
+}
+
+@media (max-width: 767px) {
+  /* swipe rows wrap too, so every tab is visible without swiping */
+  main .mobile-swipe-row { flex-wrap: wrap !important; overflow-x: visible !important; gap: 6px !important; }
+  main .mobile-swipe-row > button { flex: 1 1 auto !important; }
+}
+
+@media (max-width: 767px) {
+  /* Arrivals In Transit / Band Mall cards: fields in two columns, each in its own bordered cell */
+  .mobile-cards-view > div > div[style*="grid-template-columns: 1fr 1fr"] {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+  .mobile-cards-view > div > div[style*="grid-template-columns: 1fr 1fr"] > div {
+    border: 1px solid #94a3b8;
+    border-radius: 8px;
+    background: #f8fafc;
+    padding: 8px 10px;
+    min-width: 0;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* ---------- Stock ledger rows (Paddy Stock / Rice Stock day blocks): each row and total is a bordered box ---------- */
+@media (max-width: 767px) {
+  main table[style*="Calibri"] { display: block !important; width: 100% !important; margin-bottom: 0 !important; }
+  main table[style*="Calibri"] > tbody { display: block !important; }
+  main table[style*="Calibri"] tr {
+    display: flex !important;
+    align-items: stretch !important;
+    background: #ffffff;
+    border: 1.5px solid #94a3b8 !important;
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 0 0 8px 0 !important;
+  }
+  main table[style*="Calibri"] td {
+    display: flex !important;
+    align-items: center !important;
+    width: auto !important;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 9px 10px !important;
+    text-align: left !important;
+    border: none !important;
+    border-right: 1px solid #cbd5e1 !important;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+  }
+  main table[style*="Calibri"] td:first-child { flex: 0 0 64px; justify-content: center; text-align: center !important; }
+  main table[style*="Calibri"] td:last-child { border-right: none !important; flex: 1.4 1 0; }
+  /* totals (Opening / Closing stock): were thick black lines */
+  main div[style*="border-top: 3px solid"] {
+    border: 1.5px solid #64748b !important;
+    border-radius: 10px;
+    background: #e8edf3;
+    padding: 10px 12px !important;
+    margin: 4px 0 12px 0 !important;
+    width: 100% !important;
+    text-align: left !important;
+    box-sizing: border-box;
+  }
+  main div[style*="border-top: 3px solid"] > span:first-child { width: 64px !important; flex: 0 0 64px; text-align: center !important; }
+  main div[style*="border-top: 3px solid"] > span:last-child { width: auto !important; flex: 1; }
+}
+
+/* ---------- one corner style everywhere (class added by MobileViewEnhancer to square boxes) ---------- */
+@media (max-width: 767px) {
+  .m-round { border-radius: 12px !important; }
+  button.m-round, input.m-round, select.m-round, textarea.m-round { border-radius: 10px !important; }
+}
+
+@media (max-width: 767px) {
+  /* search boxes as wide as the dropdowns under them */
+  main div:has(> input[placeholder*="Search"]) { width: 100% !important; max-width: 100% !important; box-sizing: border-box; }
+  main div:has(> input[placeholder*="Search"]) > input { flex: 1 1 auto; min-width: 0; }
+}
